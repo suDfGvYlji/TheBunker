@@ -1,0 +1,26 @@
+services:
+  game-server:
+    build:
+      context: .
+      dockerfile: apps/game-server/Dockerfile
+    environment:
+      PORT: "4000"
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+    ports:
+      - "4000:4000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(res => { if (!res.ok) process.exit(1) }).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_GAME_SERVER_URL: ${NEXT_PUBLIC_GAME_SERVER_URL:-http://localhost:4000}
+    ports:
+      - "3000:3000"
+    depends_on:
+      game-server:
+        condition: service_healthy

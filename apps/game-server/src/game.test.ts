@@ -1,0 +1,195 @@
+import { randomUUID } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { createRoomSchema, type ActionId, type Command, type Player, type Room } from "@bunker/shared";
+import { loadContent } from "./content";
+import { applyCommand, playerView } from "./game";
+
+const content = loadContent();
+
+function setup(seats = 2, hostPlays = true) {
+  const { nickname, ...settings } = createRoomSchema.parse({ nickname: "Ведущий", bunkerSeats: seats, hostPlays });
+  const players: Player[] = Array.from({ length: hostPlays ? 4 : 5 }, (_, index) => ({
+    id: randomUUID(),
+    nickname: index === 0 ? nickname : `Игрок ${index}`,
+    socketId: `socket-${index}`,
+    token: `token-${index}`,
+    participates: index > 0 || hostPlays,
+    alive: false,
+    cards: [],
+  }));
+  const [host] = players;
+  const room: Room = {
+    code: "ABCDE", settings, hostId: host.id,
+    players: new Map(players.map((player) => [player.id, player])),
+    lastActivity: 0,
+  };
+  const act = (player: Player, command: Command) => applyCommand(room, player, command, content, 0, 60_000);
+  act(host, { type: "start" });
+  const game = room.game!;
+  const open = () => act(host, { type: "open-voting", round: game.round, ballotId: game.ballotId });
+  const vote = (player: Player, target: Player) => act(player, { type: "vote", targetId: target.id, ballotId: game.ballotId });
+  const close = () => act(host, { type: "close-voting", ballotId: game.ballotId });
+  const use = (player: Player, id: ActionId, extras?: Partial<Pick<Extract<Command, { type: "action" }>, "kind" | "targetId">>) => {
+    player.action = content.actions.find((card) => card.id === id);
+    act(player, { type: "action", actionId: id, round: game.round, ballotId: game.ballotId, ...extras });
+  };
+  return { room, game, players, host, act, open, vote, close, use };
+}
+
+describe("Голосование", () => {
+  it("считает изменённый голос один раз и завершает голосование после последнего голоса", () => {
+    const { game, players: [a, b, c, d], open, vote } = setup();
+    open();
+    expect(() => vote(a, a)).toThrow("Нельзя голосовать за себя");
+    vote(a, c);
+    vote(a, b);
+    vote(b, a);
+    vote(c, b);
+    vote(d, b);
+    expect(game.phase).toBe("elimination");
+    expect(game.eliminated).toEqual([b.id]);
+    expect(b.cards.every((card) => card.revealed)).toBe(true);
+  });
+
+  it("ограничивает переголосование кандидатами с равным результатом и отклоняет старые голоса", () => {
+    const { game, players: [a, b, c, d], act, open, vote, close } = setup();
+    open();
+    const oldBallot = game.ballotId;
+    vote(a, c);
+    vote(b, d);
+    close();
+    expect(game.phase).toBe("revote");
+    expect(game.candidates).toEqual([c.id, d.id]);
+    expect(() => vote(a, b)).toThrow("нельзя голосовать");
+    expect(() => act(a, { type: "vote", targetId: c.id, ballotId: oldBallot })).toThrow("недоступно");
+    vote(a, d);
+    vote(b, d);
+    vote(c, d);
+    vote(d, c);
+    expect(game.eliminated).toEqual([d.id]);
+  });
+
+  it("завершает игру ровно при заполнении бункера и сохраняет порядок исключения", () => {
+    const { room, game, players: [a, b, c, d], act, open, vote, close } = setup();
+    open();
+    vote(a, b);
+    close();
+    act(a, { type: "next-round", round: game.round });
+    open();
+    vote(a, d);
+    close();
+    expect(game.phase).toBe("finished");
+    const view = playerView(room, b, 0);
+    expect(view.game?.eliminated).toEqual([b.id, d.id]);
+    expect(view.players.filter((player) => player.alive).map((player) => player.id)).toEqual([a.id, c.id]);
+    expect(view.players.every((player) => player.cards.every((card) => card.value))).toBe(true);
+    act(a, { type: "start" });
+    expect(room.game?.eliminated).toEqual([]);
+  });
+
+  it("сохраняет роль ведущего без персонажа и показывает ему прогресс раскрытия", () => {
+    const { room, game, players: [host, player], act, open } = setup(2, false);
+    expect(host.cards).toEqual([]);
+    expect(host.alive).toBe(false);
+    act(player, { type: "reveal", kind: "profession", round: game.round });
+    expect(playerView(room, host, 0).players[1].progress).toEqual({ revealed: 1, required: 1 });
+    expect(playerView(room, player, 0).players[1].progress).toBeUndefined();
+    open();
+    expect(game.candidates).not.toContain(host.id);
+  });
+});
+
+describe("Карты и приватность", () => {
+  it("выдаёт только свои закрытые карты и скрывает голоса и токены других игроков", () => {
+    const { room, game, players: [a, b], act, open, vote } = setup();
+    b.cards[0].value = "закрытая карта второго игрока";
+    b.cards[1].value = "публичное значение после раскрытия";
+    act(b, { type: "reveal", kind: "bio", round: game.round });
+    open();
+    vote(b, a);
+    const view = playerView(room, a, 0);
+    expect(JSON.stringify(view)).not.toContain(b.cards[0].value);
+    expect(JSON.stringify(view)).not.toContain(b.token);
+    expect(view.players[1].cards[0]).toEqual({ kind: "profession", revealed: false });
+    expect(view.players[1].cards[1].value).toBe(b.cards[1].value);
+    expect(view.self.cards).toEqual(a.cards);
+    expect(view.self.vote).toBeUndefined();
+    expect(view.game?.voted).toBe(1);
+    expect(view).not.toHaveProperty("game.votes");
+  });
+
+  it("обменивает закрытые карты одного типа и расходует карту действия", () => {
+    const { game, players: [a, b], act, use } = setup();
+    a.cards[0].value = "А";
+    b.cards[0].value = "Б";
+    use(a, "exchange", { targetId: b.id, kind: "profession" });
+    expect(a.cards[0].value).toBe("Б");
+    expect(b.cards[0].value).toBe("А");
+    expect(a.action).toBeUndefined();
+    expect(() => act(a, { type: "action", actionId: "exchange", targetId: b.id,
+      kind: "profession", round: game.round, ballotId: game.ballotId })).toThrow("недоступна");
+  });
+
+  it("делает игрока недоступным для голосования и снимает иммунитет после исключения", () => {
+    const { game, players: [a, b, c], open, vote, close, use } = setup();
+    open();
+    vote(b, a);
+    use(a, "immunity");
+    expect(game.votes).toEqual({});
+    expect(() => vote(b, a)).toThrow("нельзя голосовать");
+    vote(b, c);
+    close();
+    expect(game.eliminated).toEqual([c.id]);
+    expect(game.immunity).toEqual([]);
+  });
+
+  it("обнуляет отменённое голосование и оставляет решение о перезапуске ведущему", () => {
+    const { game, players: [a, b, c], act, open, vote, use } = setup();
+    open();
+    const original = game.ballotId;
+    vote(a, b);
+    vote(b, a);
+    act(a, { type: "close-voting", ballotId: original });
+    expect(game.phase).toBe("revote");
+    const candidates = [...game.candidates];
+    vote(c, b);
+    use(c, "cancel-vote");
+    expect(game.votes).toEqual({});
+    expect(game.phase).toBe("reveal-round");
+    expect(() => act(c, { type: "open-voting", round: game.round, ballotId: game.ballotId })).toThrow("только ведущему");
+    expect(() => act(a, { type: "open-voting", round: game.round, ballotId: original })).toThrow("нельзя начать");
+    open();
+    expect(game.phase).toBe("revote");
+    expect(game.candidates).toEqual(candidates);
+    expect(game.ballotId).toBeGreaterThan(original);
+  });
+
+  it("удваивает голос только для соответствующего голосования", () => {
+    const { game, players: [a, b, c], open, vote, close, use } = setup();
+    use(a, "double-vote");
+    open();
+    vote(a, c);
+    vote(b, a);
+    close();
+    expect(game.eliminated).toEqual([c.id]);
+    expect(game.doubleVotes).toEqual([]);
+  });
+
+  it("принудительно открывает ровно одну случайную закрытую карту", () => {
+    const { room, players: [a, b, c], use } = setup();
+    use(a, "force-reveal", { targetId: b.id });
+    expect(playerView(room, c, 0).players[1].cards.filter((card) => !!card.value)).toHaveLength(1);
+    expect(playerView(room, a, 0).players[1].progress?.revealed).toBe(1);
+  });
+
+  it("передаёт результат подглядывания только владельцу и не публикует цель", () => {
+    const { room, players: [a, b, c], use } = setup();
+    use(a, "peek", { targetId: b.id });
+    expect(playerView(room, a, 0).self.peeked?.playerId).toBe(b.id);
+    expect(b.cards.every((card) => !card.revealed)).toBe(true);
+    const other = playerView(room, c, 0);
+    expect(other.self.peeked).toBeUndefined();
+    expect(other.game?.actions[0]).not.toHaveProperty("targetId");
+    expect(other.game?.actions[0].actionId).toBe("peek");
+  });
+});

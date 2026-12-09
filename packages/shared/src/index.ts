@@ -1,0 +1,168 @@
+import { z } from "zod";
+
+export const themes = ["wasteland", "minimal", "terminal", "light"] as const;
+export type ThemeId = (typeof themes)[number];
+
+export const cardLabels = {
+  profession: "Профессия",
+  bio: "Пол и возраст",
+  health: "Здоровье",
+  hobby: "Хобби",
+  phobia: "Фобия",
+  luggage: "Багаж",
+  fact: "Дополнительный факт",
+} as const;
+
+export const cardKinds = ["profession", "bio", "health", "hobby", "phobia", "luggage", "fact"] as const;
+export type CardKind = (typeof cardKinds)[number];
+export type Card = { kind: CardKind; value: string; revealed: boolean };
+
+export const actionIds = ["exchange", "immunity", "cancel-vote", "double-vote", "force-reveal", "peek"] as const;
+export const actionCardSchema = z.strictObject({
+  id: z.enum(actionIds),
+  title: z.string().min(1),
+  description: z.string().min(1),
+});
+export type ActionCard = z.infer<typeof actionCardSchema>;
+export type ActionId = ActionCard["id"];
+
+export const bunkerSchema = z.strictObject({
+  title: z.string().min(1),
+  area: z.number().positive(),
+  supplies: z.string().min(1),
+  feature: z.string().min(1),
+});
+export type Bunker = z.infer<typeof bunkerSchema>;
+
+export const minPlayers = 4;
+export const maxPlayersLimit = 64;
+export const roomCodeSchema = z.string().trim().toUpperCase().regex(/^[A-Z2-9]{5}$/);
+const nickname = z.string().trim().min(1).max(24).regex(/^[^\p{C}]+$/u);
+const playerId = z.uuid();
+export const createRoomSchema = z.strictObject({
+  nickname,
+  hostPlays: z.boolean().default(true),
+  maxPlayers: z.number().int().min(minPlayers).max(maxPlayersLimit).default(16),
+  bunkerSeats: z.number().int().min(1).max(maxPlayersLimit - 1).optional(),
+  theme: z.enum(themes).default("wasteland"),
+  revealsPerRound: z.number().int().min(1).max(cardKinds.length).default(1),
+}).refine((value) => value.bunkerSeats === undefined || value.bunkerSeats < value.maxPlayers);
+export type CreateRoomInput = z.input<typeof createRoomSchema>;
+export type RoomSettings = Omit<z.output<typeof createRoomSchema>, "nickname">;
+
+export type Phase = "lobby" | "reveal-round" | "voting" | "revote" | "elimination" | "finished";
+export type Peek = { playerId: string; card: Card };
+export type ActionLog = { playerId: string; actionId: ActionId; title: string; targetId?: string };
+
+export type Player = {
+  id: string;
+  nickname: string;
+  token: string;
+  socketId?: string;
+  disconnectedAt?: number;
+  participates: boolean;
+  cards: Card[];
+  action?: ActionCard;
+  peeked?: Peek;
+  alive: boolean;
+};
+
+export type GameState = {
+  phase: Exclude<Phase, "lobby">;
+  round: number;
+  seats: number;
+  catastrophe: string;
+  bunker: Bunker;
+  revealedThisRound: Record<string, number>;
+  revealTargets: Record<string, number>;
+  ballotId: number;
+  isRunoff: boolean;
+  candidates: string[];
+  votes: Record<string, string>;
+  immunity: string[];
+  doubleVotes: string[];
+  eliminated: string[];
+  actions: ActionLog[];
+};
+
+export type Room = {
+  code: string;
+  settings: RoomSettings;
+  hostId: string;
+  players: Map<string, Player>;
+  game?: GameState;
+  lastActivity: number;
+  hostAbsentSince?: number;
+};
+
+export type PublicPlayer = {
+  id: string;
+  nickname: string;
+  connected: boolean;
+  participates: boolean;
+  alive: boolean;
+  cards: Array<{ kind: CardKind; value?: string; revealed: boolean }>;
+  progress?: { revealed: number; required: number };
+};
+
+export type PlayerView = {
+  code: string;
+  hostId: string;
+  hostTransferAt?: number;
+  settings: RoomSettings;
+  phase: Phase;
+  players: PublicPlayer[];
+  self: { id: string; cards: Card[]; action?: ActionCard; peeked?: Peek; vote?: string };
+  game?: {
+    round: number;
+    seats: number;
+    catastrophe: string;
+    bunker: Bunker;
+    ballotId: number;
+    candidates: string[];
+    voted: number;
+    eligibleVoters: number;
+    eliminated: string[];
+    actions: ActionLog[];
+  };
+};
+
+export type Session = { code: string; token: string };
+export const sessionSchema = z.strictObject({ code: roomCodeSchema, token: z.string().regex(/^[\da-f]{64}$/) });
+export const joinSchema = z.strictObject({ code: roomCodeSchema, nickname });
+
+export const commandSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("start") }),
+  z.strictObject({ type: z.literal("theme"), theme: z.enum(themes) }),
+  z.strictObject({ type: z.literal("claim-host") }),
+  z.strictObject({ type: z.literal("reveal"), kind: z.enum(cardKinds), round: z.number().int().positive() }),
+  z.strictObject({ type: z.literal("open-voting"), round: z.number().int().positive(), ballotId: z.number().int().nonnegative() }),
+  z.strictObject({ type: z.literal("vote"), targetId: playerId, ballotId: z.number().int().positive() }),
+  z.strictObject({ type: z.literal("close-voting"), ballotId: z.number().int().positive() }),
+  z.strictObject({ type: z.literal("next-round"), round: z.number().int().positive() }),
+  z.strictObject({
+    type: z.literal("action"),
+    actionId: z.enum(actionIds),
+    targetId: playerId.optional(),
+    kind: z.enum(cardKinds).optional(),
+    round: z.number().int().positive(),
+    ballotId: z.number().int().nonnegative(),
+  }),
+]);
+export type Command = z.infer<typeof commandSchema>;
+
+export type Reply<T = undefined> =
+  | { ok: true; data: T }
+  | { ok: false; error: string; code?: "session-expired" };
+
+export interface ClientToServerEvents {
+  join: (input: z.input<typeof joinSchema>, ack: (reply: Reply<Session>) => void) => void;
+  resume: (input: Session, ack: (reply: Reply<Session>) => void) => void;
+  command: (input: Command, ack: (reply: Reply) => void) => void;
+}
+
+export interface ServerToClientEvents {
+  view: (view: PlayerView) => void;
+  "session-replaced": () => void;
+  "room-closed": () => void;
+}

@@ -1,0 +1,12 @@
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/*.tsbuildinfo
+**/.env*
+.git
+.omx
+.codex
+.DS_Store
+
+**/next-env.d.ts

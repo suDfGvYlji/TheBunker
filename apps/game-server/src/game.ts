@@ -1,0 +1,221 @@
+import { randomInt } from "node:crypto";
+import { cardKinds, minPlayers, type Command, type GameState, type Player, type PlayerView, type Room } from "@bunker/shared";
+import { useAction } from "./actions";
+import type { Content } from "./content";
+import { living, pick, recordReveal, requireRule, voting } from "./rules";
+
+export { RuleError } from "./rules";
+
+function start(room: Room, content: Content): void {
+  requireRule(!room.game || room.game.phase === "finished", "Игра уже идёт.");
+  const players = [...room.players.values()].filter((player) => player.participates && player.socketId);
+  requireRule(players.length >= minPlayers, `Для старта нужно хотя бы ${minPlayers} подключённых игроков.`);
+  const seats = room.settings.bunkerSeats ?? Math.floor(players.length / 2);
+  requireRule(seats < players.length, "Мест в бункере должно быть меньше, чем игроков.");
+
+  const selected = new Set(players);
+  for (const player of room.players.values()) {
+    player.alive = selected.has(player);
+    player.cards = [];
+    delete player.action;
+    delete player.peeked;
+    if (!player.alive) continue;
+    player.cards = cardKinds.map((kind) => ({
+      kind,
+      value: kind === "bio"
+        ? `${pick(["Женщина", "Мужчина", "Небинарный персонаж"])}, возраст: ${randomInt(18, 83)}`
+        : pick(content.characteristics[kind]),
+      revealed: false,
+    }));
+    player.action = pick(content.actions);
+  }
+
+  room.game = {
+    phase: "reveal-round",
+    round: 1,
+    seats,
+    catastrophe: pick(content.catastrophes),
+    bunker: pick(content.bunkers),
+    revealedThisRound: {},
+    revealTargets: Object.fromEntries(players.map((player) => [player.id, room.settings.revealsPerRound])),
+    ballotId: room.game ? room.game.ballotId + 1 : 0,
+    isRunoff: false,
+    candidates: [],
+    votes: {},
+    immunity: [],
+    doubleVotes: [],
+    eliminated: [],
+    actions: [],
+  };
+}
+
+function eligibleVoters(room: Room, game: GameState): Player[] {
+  return living(room).filter((player) => game.candidates.some((id) => id !== player.id));
+}
+
+function leaders(game: GameState): string[] {
+  const totals = new Map(game.candidates.map((id) => [id, 0]));
+  const doubled = new Set(game.doubleVotes);
+  for (const [voter, target] of Object.entries(game.votes)) {
+    const current = totals.get(target);
+    if (current !== undefined) totals.set(target, current + (doubled.has(voter) ? 2 : 1));
+  }
+  const max = Math.max(...totals.values());
+  return game.candidates.filter((id) => totals.get(id) === max);
+}
+
+function concludeBallot(room: Room, game: GameState): void {
+  requireRule(Object.keys(game.votes).length > 0, "Дождитесь хотя бы одного голоса.");
+  const tied = leaders(game);
+  game.doubleVotes = [];
+  game.votes = {};
+  if (tied.length > 1) {
+    game.phase = "revote";
+    game.isRunoff = true;
+    game.candidates = tied;
+    game.ballotId++;
+    return;
+  }
+  const eliminated = room.players.get(tied[0]);
+  requireRule(eliminated, "Кандидат отсутствует.");
+  eliminated.alive = false;
+  for (const card of eliminated.cards) card.revealed = true;
+  game.eliminated.push(eliminated.id);
+  game.immunity = [];
+  game.candidates = [];
+  game.phase = living(room).length === game.seats ? "finished" : "elimination";
+  if (game.phase === "finished") {
+    for (const player of living(room)) {
+      for (const card of player.cards) card.revealed = true;
+    }
+  }
+}
+
+function openVoting(room: Room, game: GameState): void {
+  const reopening = game.candidates.length > 0;
+  if (!reopening) {
+    game.candidates = living(room).filter((player) => !game.immunity.includes(player.id)).map((player) => player.id);
+  }
+  game.ballotId++;
+  game.phase = reopening && game.isRunoff ? "revote" : "voting";
+}
+
+function nextRound(room: Room, game: GameState): void {
+  game.phase = "reveal-round";
+  game.round++;
+  game.isRunoff = false;
+  game.revealedThisRound = {};
+  game.revealTargets = Object.fromEntries(living(room).map((player) => [
+    player.id,
+    Math.min(room.settings.revealsPerRound, player.cards.filter((card) => !card.revealed).length),
+  ]));
+}
+
+export function applyCommand(
+  room: Room, player: Player, command: Command, content: Content, now: number, hostGraceMs: number,
+): void {
+  const host = () => requireRule(room.hostId === player.id, "Это действие доступно только ведущему.");
+  switch (command.type) {
+    case "start":
+      host();
+      start(room, content);
+      return;
+    case "theme":
+      host();
+      room.settings.theme = command.theme;
+      return;
+    case "claim-host":
+      requireRule(player.participates && room.hostAbsentSince !== undefined &&
+        now >= room.hostAbsentSince + hostGraceMs, "Ведущий ещё может вернуться.");
+      room.hostId = player.id;
+      delete room.hostAbsentSince;
+      return;
+  }
+
+  const game = room.game;
+  requireRule(game, "Игра ещё не началась.");
+  if ("round" in command) requireRule(game.round === command.round, "Раунд уже изменился.");
+
+  switch (command.type) {
+    case "reveal": {
+      requireRule(game.phase === "reveal-round" && player.alive, "Сейчас нельзя открывать карты.");
+      const card = player.cards.find((item) => item.kind === command.kind);
+      requireRule(card && !card.revealed, "Карта уже раскрыта.");
+      card.revealed = true;
+      recordReveal(game, player.id);
+      return;
+    }
+    case "open-voting":
+      host();
+      requireRule(game.phase === "reveal-round" && game.ballotId === command.ballotId, "Сейчас нельзя начать голосование.");
+      openVoting(room, game);
+      return;
+    case "vote": {
+      requireRule(voting(game) && game.ballotId === command.ballotId && player.alive, "Голосование недоступно.");
+      requireRule(command.targetId !== player.id, "Нельзя голосовать за себя.");
+      requireRule(game.candidates.includes(command.targetId), "За этого игрока сейчас нельзя голосовать.");
+      game.votes[player.id] = command.targetId;
+      if (eligibleVoters(room, game).every((voter) => !!game.votes[voter.id])) concludeBallot(room, game);
+      return;
+    }
+    case "close-voting":
+      host();
+      requireRule(voting(game) && game.ballotId === command.ballotId, "Голосование уже изменилось.");
+      concludeBallot(room, game);
+      return;
+    case "next-round":
+      host();
+      requireRule(game.phase === "elimination", "Следующий раунд пока недоступен.");
+      nextRound(room, game);
+      return;
+    case "action":
+      useAction({ room, game, actor: player, input: command });
+  }
+}
+
+export function playerView(room: Room, player: Player, hostGraceMs: number): PlayerView {
+  const game = room.game;
+  const isHost = player.id === room.hostId;
+  return {
+    code: room.code,
+    settings: { ...room.settings },
+    hostId: room.hostId,
+    hostTransferAt: room.hostAbsentSince === undefined ? undefined : room.hostAbsentSince + hostGraceMs,
+    phase: game?.phase ?? "lobby",
+    players: [...room.players.values()].map((item) => ({
+      id: item.id,
+      nickname: item.nickname,
+      connected: Boolean(item.socketId),
+      participates: item.participates,
+      alive: item.alive,
+      cards: item.cards.map(({ kind, value, revealed }) => ({
+        kind,
+        revealed,
+        ...(revealed || item.id === player.id ? { value } : {}),
+      })),
+      progress: isHost && game && item.alive ? {
+        revealed: game.revealedThisRound[item.id] ?? 0,
+        required: game.revealTargets[item.id] ?? 0,
+      } : undefined,
+    })),
+    self: {
+      id: player.id,
+      cards: player.cards.map((card) => ({ ...card })),
+      action: player.action ? { ...player.action } : undefined,
+      peeked: player.peeked ? { playerId: player.peeked.playerId, card: { ...player.peeked.card } } : undefined,
+      vote: game?.votes[player.id],
+    },
+    game: game ? {
+      round: game.round,
+      seats: game.seats,
+      catastrophe: game.catastrophe,
+      bunker: { ...game.bunker },
+      ballotId: game.ballotId,
+      candidates: [...game.candidates],
+      voted: Object.keys(game.votes).length,
+      eligibleVoters: voting(game) ? eligibleVoters(room, game).length : 0,
+      eliminated: [...game.eliminated],
+      actions: game.actions.map((action) => ({ ...action })),
+    } : undefined,
+  };
+}
