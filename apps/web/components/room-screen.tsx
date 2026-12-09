@@ -1,6 +1,6 @@
 "use client";
 
-import { minPlayers, themes, type Command, type PlayerView, type PublicPlayer, type ThemeId } from "@bunker/shared";
+import { minimumPlayers, themes, type Command, type PlayerView, type PublicPlayer, type ThemeId } from "@bunker/shared";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useGame } from "../lib/use-game";
 import { themeNames } from "../lib/themes";
@@ -56,8 +56,11 @@ function RoomBody({ view, send, disabled }: { view: PlayerView; send: Send; disa
   const isHost = view.self.id === view.hostId;
   const self = view.players.find((player) => player.id === view.self.id);
   const inLobby = view.phase === "lobby";
-  const canStart = view.players.filter((player) => player.participates && player.connected).length >= minPlayers;
-  const startHint = `Нужно не менее ${minPlayers} подключённых игроков.`;
+  const required = minimumPlayers(view.settings.debugMode);
+  const canStart = view.players.filter((player) => player.participates && player.connected).length >= required;
+  const startHint = view.settings.debugMode
+    ? "Нужен хотя бы один подключённый игрок с персонажем."
+    : `Нужно не менее ${required} подключённых игроков.`;
   const startButton = isHost && (
     <div className="stack-sm">
       <button className="button primary" type="button" disabled={disabled || !canStart} onClick={() => send({ type: "start" })}>
@@ -94,6 +97,7 @@ function RoomBody({ view, send, disabled }: { view: PlayerView; send: Send; disa
               <div><dt>Мест в бункере</dt><dd>{view.settings.bunkerSeats ?? "Половина игроков"}</dd></div>
               <div><dt>Карт за раунд</dt><dd>{view.settings.revealsPerRound}</dd></div>
               <div><dt>Тема</dt><dd>{themeNames[view.settings.theme]}</dd></div>
+              {view.settings.debugMode && <div><dt>Режим отладки</dt><dd>Включён</dd></div>}
             </dl>
             {startButton ?? <p className="muted">Ведущий начнёт игру, когда все соберутся.</p>}
           </aside>

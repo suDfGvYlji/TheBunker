@@ -36,12 +36,18 @@ export type Bunker = z.infer<typeof bunkerSchema>;
 
 export const minPlayers = 4;
 export const maxPlayersLimit = 64;
+
+export function minimumPlayers(debugMode: boolean): number {
+  return debugMode ? 1 : minPlayers;
+}
+
 export const roomCodeSchema = z.string().trim().toUpperCase().regex(/^[A-Z2-9]{5}$/);
 const nickname = z.string().trim().min(1).max(24).regex(/^[^\p{C}]+$/u);
 const playerId = z.uuid();
 export const createRoomSchema = z.strictObject({
   nickname,
   hostPlays: z.boolean().default(true),
+  debugMode: z.boolean().default(false),
   maxPlayers: z.number().int().min(minPlayers).max(maxPlayersLimit).default(16),
   bunkerSeats: z.number().int().min(1).max(maxPlayersLimit - 1).optional(),
   theme: z.enum(themes).default("wasteland"),
@@ -70,6 +76,7 @@ export type Player = {
 export type GameState = {
   phase: Exclude<Phase, "lobby">;
   round: number;
+  solo: boolean;
   seats: number;
   catastrophe: string;
   bunker: Bunker;
@@ -115,6 +122,7 @@ export type PlayerView = {
   self: { id: string; cards: Card[]; action?: ActionCard; peeked?: Peek; vote?: string };
   game?: {
     round: number;
+    solo: boolean;
     seats: number;
     catastrophe: string;
     bunker: Bunker;
@@ -136,6 +144,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("theme"), theme: z.enum(themes) }),
   z.strictObject({ type: z.literal("claim-host") }),
   z.strictObject({ type: z.literal("reveal"), kind: z.enum(cardKinds), round: z.number().int().positive() }),
+  z.strictObject({ type: z.literal("finish-solo"), ballotId: z.number().int().nonnegative() }),
   z.strictObject({ type: z.literal("open-voting"), round: z.number().int().positive(), ballotId: z.number().int().nonnegative() }),
   z.strictObject({ type: z.literal("vote"), targetId: playerId, ballotId: z.number().int().positive() }),
   z.strictObject({ type: z.literal("close-voting"), ballotId: z.number().int().positive() }),

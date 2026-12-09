@@ -23,7 +23,7 @@ export function GameBoard({ view, disabled, send, startButton }: { view: PlayerV
   const revealing = phase === "reveal-round";
   const lastEliminated = game.eliminated.at(-1);
   const playerName = (id: string) => players.find((player) => player.id === id)?.nickname ?? "Игрок";
-  const others = players.filter((player) => player.id !== self.id && player.participates);
+  const others = players.filter((player) => player.id !== self.id && player.participates && (!game.solo || player.alive));
 
   return (
     <>
@@ -51,11 +51,17 @@ export function GameBoard({ view, disabled, send, startButton }: { view: PlayerV
           {revealing && (
             <>
               <p className="muted">
-                {me?.alive && me.participates
-                  ? "Выберите в своей карточке, что о себе рассказать. Обсудите, кто пригодится в бункере."
-                  : "Игроки раскрывают характеристики и обсуждают, кто пригодится в бункере."}
+                {game.solo
+                  ? "Одиночная отладочная партия. Ведущий может перейти к итогам после раскрытия карт."
+                  : me?.alive
+                    ? "Выберите в своей карточке, что о себе рассказать. Обсудите, кто пригодится в бункере."
+                    : "Игроки раскрывают характеристики и обсуждают, кто пригодится в бункере."}
               </p>
-              {isHost && <button className="button primary" type="button" disabled={disabled} onClick={() => send({ type: "open-voting", round: game.round, ballotId: game.ballotId })}>Открыть голосование</button>}
+              {isHost && (game.solo ? (
+                <button className="button primary" type="button" disabled={disabled} onClick={() => send({ type: "finish-solo", ballotId: game.ballotId })}>Завершить отладочную партию</button>
+              ) : (
+                <button className="button primary" type="button" disabled={disabled} onClick={() => send({ type: "open-voting", round: game.round, ballotId: game.ballotId })}>Открыть голосование</button>
+              ))}
             </>
           )}
           {voting && (
@@ -101,12 +107,14 @@ export function GameBoard({ view, disabled, send, startButton }: { view: PlayerV
               )}
             </section>
           )}
-          <section aria-labelledby="other-title" className="stack">
-            <h2 id="other-title">{me?.participates ? "Остальные игроки" : "Игроки"}</h2>
-            <div className="character-grid">
-              {others.map((player) => <PlayerCard key={player.id} player={player} />)}
-            </div>
-          </section>
+          {others.length > 0 && (
+            <section aria-labelledby="other-title" className="stack">
+              <h2 id="other-title">{me?.participates ? "Остальные игроки" : "Игроки"}</h2>
+              <div className="character-grid">
+                {others.map((player) => <PlayerCard key={player.id} player={player} />)}
+              </div>
+            </section>
+          )}
         </>
       )}
 

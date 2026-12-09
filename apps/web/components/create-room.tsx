@@ -23,6 +23,7 @@ export function CreateRoom() {
     const parsed = createRoomSchema.safeParse({
       nickname: fields.get("nickname"),
       hostPlays: fields.get("hostPlays") === "on",
+      debugMode: fields.get("debugMode") === "on",
       maxPlayers: Number(fields.get("maxPlayers")),
       bunkerSeats: seats ? Number(seats) : undefined,
       revealsPerRound: Number(fields.get("revealsPerRound")),
@@ -74,6 +75,11 @@ export function CreateRoom() {
             <input name="hostPlays" type="checkbox" defaultChecked />
             Участвовать в игре как персонаж
           </label>
+          <label className="check">
+            <input name="debugMode" type="checkbox" aria-describedby="debug-hint" />
+            Режим отладки
+          </label>
+          <p className="muted hint" id="debug-hint">Можно начать с одним игроком. Одиночная партия проходит без голосования.</p>
           <div className="form-grid">
             <label className="field">
               Лимит игроков

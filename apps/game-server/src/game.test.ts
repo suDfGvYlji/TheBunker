@@ -6,9 +6,9 @@ import { applyCommand, playerView } from "./game";
 
 const content = loadContent();
 
-function setup(seats = 2, hostPlays = true) {
-  const { nickname, ...settings } = createRoomSchema.parse({ nickname: "Ведущий", bunkerSeats: seats, hostPlays });
-  const players: Player[] = Array.from({ length: hostPlays ? 4 : 5 }, (_, index) => ({
+function setup(seats = 2, hostPlays = true, { debugMode = false, participants = 4 } = {}) {
+  const { nickname, ...settings } = createRoomSchema.parse({ nickname: "Ведущий", bunkerSeats: seats, hostPlays, debugMode });
+  const players: Player[] = Array.from({ length: participants + (hostPlays ? 0 : 1) }, (_, index) => ({
     id: randomUUID(),
     nickname: index === 0 ? nickname : `Игрок ${index}`,
     socketId: `socket-${index}`,
@@ -35,6 +35,50 @@ function setup(seats = 2, hostPlays = true) {
   };
   return { room, game, players, host, act, open, vote, close, use };
 }
+
+describe("Режим отладки", () => {
+  it("сохраняет обычный порог старта и требует хотя бы одного игрока с персонажем в режиме отладки", () => {
+    expect(createRoomSchema.parse({ nickname: "Ведущий" }).debugMode).toBe(false);
+    expect(() => setup(2, true, { participants: 1 })).toThrow("хотя бы 4");
+    expect(() => setup(2, false, { debugMode: true, participants: 0 })).toThrow("игрок с персонажем");
+  });
+
+  it("даёт одному игроку раскрывать карты, завершить партию и сыграть снова", () => {
+    const { room, game, host, act, open } = setup(2, true, { debugMode: true, participants: 1 });
+    expect(game).toMatchObject({ phase: "reveal-round", seats: 1, solo: true });
+    expect(host.cards).toHaveLength(7);
+    const finish = { type: "finish-solo", ballotId: game.ballotId } as const;
+    act(host, { type: "reveal", kind: "profession", round: game.round });
+    expect(host.cards.find(({ kind }) => kind === "profession")?.revealed).toBe(true);
+    expect(() => open()).toThrow("нельзя начать голосование");
+    act(host, finish);
+    expect(playerView(room, host, 0).phase).toBe("finished");
+    expect(host.alive).toBe(true);
+    expect(host.cards.every((card) => card.revealed)).toBe(true);
+    expect(game.eliminated).toEqual([]);
+    act(host, { type: "start" });
+    expect(room.game?.phase).toBe("reveal-round");
+    expect(() => act(host, finish)).toThrow("текущую одиночную отладочную партию");
+  });
+
+  it("даёт ведущему без персонажа завершить партию для одного гостя", () => {
+    const { game, players: [host, guest], act } = setup(2, false, { debugMode: true, participants: 1 });
+    const finish = { type: "finish-solo", ballotId: game.ballotId } as const;
+    expect(() => act(guest, finish)).toThrow("только ведущему");
+    act(host, finish);
+    expect(host.alive).toBe(false);
+    expect(guest.alive).toBe(true);
+    expect(game.phase).toBe("finished");
+  });
+
+  it("использует обычное голосование при двух игроках", () => {
+    const { game, host, act, open } = setup(1, true, { debugMode: true, participants: 2 });
+    expect(game.solo).toBe(false);
+    expect(() => act(host, { type: "finish-solo", ballotId: game.ballotId })).toThrow("одиночную");
+    open();
+    expect(game.phase).toBe("voting");
+  });
+});
 
 describe("Голосование", () => {
   it("считает изменённый голос один раз и завершает голосование после последнего голоса", () => {

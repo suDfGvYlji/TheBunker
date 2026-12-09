@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { cardKinds, minPlayers, type Command, type GameState, type Player, type PlayerView, type Room } from "@bunker/shared";
+import { cardKinds, minimumPlayers, type Command, type GameState, type Player, type PlayerView, type Room } from "@bunker/shared";
 import { useAction } from "./actions";
 import type { Content } from "./content";
 import { living, pick, recordReveal, requireRule, voting } from "./rules";
@@ -9,9 +9,13 @@ export { RuleError } from "./rules";
 function start(room: Room, content: Content): void {
   requireRule(!room.game || room.game.phase === "finished", "Игра уже идёт.");
   const players = [...room.players.values()].filter((player) => player.participates && player.socketId);
-  requireRule(players.length >= minPlayers, `Для старта нужно хотя бы ${minPlayers} подключённых игроков.`);
-  const seats = room.settings.bunkerSeats ?? Math.floor(players.length / 2);
-  requireRule(seats < players.length, "Мест в бункере должно быть меньше, чем игроков.");
+  const required = minimumPlayers(room.settings.debugMode);
+  requireRule(players.length >= required, required === 1
+    ? "Для старта нужен хотя бы один подключённый игрок с персонажем."
+    : `Для старта нужно хотя бы ${required} подключённых игроков.`);
+  const solo = players.length === 1;
+  const seats = solo ? 1 : room.settings.bunkerSeats ?? Math.floor(players.length / 2);
+  requireRule(solo || seats < players.length, "Мест в бункере должно быть меньше, чем игроков.");
 
   const selected = new Set(players);
   for (const player of room.players.values()) {
@@ -33,6 +37,7 @@ function start(room: Room, content: Content): void {
   room.game = {
     phase: "reveal-round",
     round: 1,
+    solo,
     seats,
     catastrophe: pick(content.catastrophes),
     bunker: pick(content.bunkers),
@@ -64,6 +69,13 @@ function leaders(game: GameState): string[] {
   return game.candidates.filter((id) => totals.get(id) === max);
 }
 
+function finishGame(game: GameState, survivors: Player[]): void {
+  game.phase = "finished";
+  for (const player of survivors) {
+    for (const card of player.cards) card.revealed = true;
+  }
+}
+
 function concludeBallot(room: Room, game: GameState): void {
   requireRule(Object.keys(game.votes).length > 0, "Дождитесь хотя бы одного голоса.");
   const tied = leaders(game);
@@ -83,12 +95,9 @@ function concludeBallot(room: Room, game: GameState): void {
   game.eliminated.push(eliminated.id);
   game.immunity = [];
   game.candidates = [];
-  game.phase = living(room).length === game.seats ? "finished" : "elimination";
-  if (game.phase === "finished") {
-    for (const player of living(room)) {
-      for (const card of player.cards) card.revealed = true;
-    }
-  }
+  const survivors = living(room);
+  if (survivors.length === game.seats) finishGame(game, survivors);
+  else game.phase = "elimination";
 }
 
 function openVoting(room: Room, game: GameState): void {
@@ -147,8 +156,14 @@ export function applyCommand(
     }
     case "open-voting":
       host();
-      requireRule(game.phase === "reveal-round" && game.ballotId === command.ballotId, "Сейчас нельзя начать голосование.");
+      requireRule(!game.solo && game.phase === "reveal-round" && game.ballotId === command.ballotId, "Сейчас нельзя начать голосование.");
       openVoting(room, game);
+      return;
+    case "finish-solo":
+      host();
+      requireRule(game.solo && game.phase === "reveal-round" && game.ballotId === command.ballotId,
+        "Завершить без голосования можно только текущую одиночную отладочную партию.");
+      finishGame(game, living(room));
       return;
     case "vote": {
       requireRule(voting(game) && game.ballotId === command.ballotId && player.alive, "Голосование недоступно.");
@@ -207,6 +222,7 @@ export function playerView(room: Room, player: Player, hostGraceMs: number): Pla
     },
     game: game ? {
       round: game.round,
+      solo: game.solo,
       seats: game.seats,
       catastrophe: game.catastrophe,
       bunker: { ...game.bunker },
