@@ -930,7 +930,7 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] {
 }
 
 .ny-bulb {
-  animation: ny-bulb-twinkle 3.6s ease-in-out infinite;
+  animation: ny-bulb-twinkle 1.2s ease-in-out infinite;
 }
 
 @keyframes ny-bulb-twinkle {
