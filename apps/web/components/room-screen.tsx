@@ -8,7 +8,7 @@ import { GameBoard } from "./game-board";
 import { Shell } from "./shell";
 
 export function RoomScreen({ code }: { code: string }) {
-  const { view, status, busy, error, reconnect, join, send } = useGame(code);
+  const { view, status, busy, error, reconnect, join, send, preview } = useGame(code);
   const joining = status === "ready" && !view;
   const waiting = status === "connecting" || status === "resuming";
   const offline = status === "offline" || status === "replaced";
@@ -30,7 +30,7 @@ export function RoomScreen({ code }: { code: string }) {
       {waiting && <div className="notice" role="status">{status === "resuming" ? "Восстанавливаем ваш сеанс…" : "Подключаемся к игровому серверу…"}</div>}
       {error && <p className="error error-banner" role="alert">{error}</p>}
       {view ? (
-        <RoomBody view={view} send={send} disabled={busy || status !== "ready"} />
+        <RoomBody view={view} send={send} preview={preview} disabled={busy || status !== "ready"} />
       ) : (
         <div className="narrow">
           <p className="eyebrow">Комната {code}</p>
@@ -51,13 +51,17 @@ export function RoomScreen({ code }: { code: string }) {
 }
 
 type Send = (command: Command) => void;
+type SetPreview = (playerId: string | null) => void;
 
-function RoomBody({ view, send, disabled }: { view: PlayerView; send: Send; disabled: boolean }) {
-  const isHost = view.self.id === view.hostId;
+function RoomBody({ view, send, preview, disabled }: { view: PlayerView; send: Send; preview: SetPreview; disabled: boolean }) {
+  const isHost = view.self.id === view.hostId && !view.preview;
   const self = view.players.find((player) => player.id === view.self.id);
   const inLobby = view.phase === "lobby";
+  const participants = view.players.filter((player) => player.participates);
   const required = minimumPlayers(view.settings.debugMode);
-  const canStart = view.players.filter((player) => player.participates && player.connected).length >= required;
+  const canStart = participants.filter((player) => player.connected).length >= required;
+  const canManageBots = view.settings.debugMode && isHost && inLobby;
+  const canPreview = view.settings.debugMode && (isHost || view.preview !== undefined);
   const startHint = view.settings.debugMode
     ? "Нужен хотя бы один подключённый игрок с персонажем."
     : `Нужно не менее ${required} подключённых игроков.`;
@@ -79,17 +83,31 @@ function RoomBody({ view, send, disabled }: { view: PlayerView; send: Send; disa
         </div>
         <CopyInvite />
       </header>
-      <GameOwnership disabled={disabled} send={send} view={view} self={self} />
+      {!view.preview && <GameOwnership disabled={disabled} send={send} view={view} self={self} />}
+      {canPreview && <PlayerPerspective view={view} select={preview} disabled={disabled} />}
       {inLobby ? (
         <div className="lobby-grid">
           <section className="panel roster" aria-labelledby="players-title">
             <div className="section-heading">
               <h2 id="players-title">Игроки</h2>
-              <span className="count">{view.players.filter((player) => player.participates).length} / {view.settings.maxPlayers}</span>
+              <span className="count">{participants.length} / {view.settings.maxPlayers}</span>
             </div>
             <ul className="roster-list">
-              {view.players.map((player) => <RosterRow key={player.id} player={player} view={view} />)}
+              {view.players.map((player) => (
+                <RosterRow
+                  key={player.id}
+                  player={player}
+                  view={view}
+                  disabled={disabled}
+                  remove={canManageBots && player.isBot ? () => send({ type: "remove-bot", targetId: player.id }) : undefined}
+                />
+              ))}
             </ul>
+            {canManageBots && (
+              <button className="button secondary small justify-self-start" type="button" disabled={disabled || participants.length >= view.settings.maxPlayers} onClick={() => send({ type: "add-bot" })}>
+                Добавить бота
+              </button>
+            )}
           </section>
           <aside className="panel form-panel">
             <h2>Настройки игры</h2>
@@ -103,7 +121,32 @@ function RoomBody({ view, send, disabled }: { view: PlayerView; send: Send; disa
           </aside>
         </div>
       ) : (
-        <GameBoard view={view} disabled={disabled} send={send} startButton={startButton} />
+        <GameBoard key={view.self.id} view={view} disabled={disabled || view.preview === "bot"} send={send} startButton={startButton} />
+      )}
+    </div>
+  );
+}
+
+function PlayerPerspective({ view, select, disabled }: { view: PlayerView; select: SetPreview; disabled: boolean }) {
+  const hostPlays = view.players.some((player) => player.id === view.hostId && player.participates);
+  const bots = view.players.filter((player) => player.isBot);
+  if (!view.preview && !hostPlays && bots.length === 0) return null;
+
+  return (
+    <div className="management">
+      <label className="inline-field">
+        Вид игрока
+        <select value={view.preview ? view.self.id : ""} onChange={(event) => select(event.target.value || null)} disabled={disabled}>
+          <option value="">Ведущий</option>
+          {hostPlays && <option value={view.hostId}>Свой персонаж</option>}
+          {bots.map((bot) => <option key={bot.id} value={bot.id}>{bot.nickname}</option>)}
+        </select>
+      </label>
+      {view.preview && (
+        <div className="inline-field">
+          {view.preview === "bot" && <span className="muted">Только просмотр</span>}
+          <button className="button secondary small" type="button" disabled={disabled} onClick={() => select(null)}>Вернуться к виду ведущего</button>
+        </div>
       )}
     </div>
   );
@@ -190,15 +233,19 @@ function GameOwnership({ view, self, disabled, send }: { view: PlayerView; self?
   );
 }
 
-function RosterRow({ player, view }: { player: PublicPlayer; view: PlayerView }) {
+function RosterRow({ player, view, remove, disabled }: { player: PublicPlayer; view: PlayerView; remove?: () => void; disabled: boolean }) {
   return (
     <li className="roster-row">
       <span className={player.connected ? "presence online" : "presence"} aria-label={player.connected ? "В сети" : "Не в сети"} role="img" />
       <strong>{player.nickname}{player.id === view.self.id && <span className="muted"> (вы)</span>}</strong>
       <span className="roster-role muted">
+        {player.isBot && "Бот"}
         {player.id === view.hostId && (player.participates ? "Ведущий и игрок" : "Ведущий")}
         {player.id !== view.hostId && !player.participates && "Наблюдатель"}
       </span>
+      {remove && (
+        <button className="button secondary small" type="button" disabled={disabled} onClick={remove} aria-label={`Удалить ${player.nickname}`}>Удалить</button>
+      )}
     </li>
   );
 }

@@ -139,6 +139,7 @@ export function useSocket(code: string, receive: (view: PlayerView | undefined) 
       (socket) => socket.timeout(5000).emitWithAck("join", { code, nickname }),
       saveSession,
     ),
+    preview: (playerId: string | null) => request((socket) => socket.timeout(5000).emitWithAck("preview", { playerId })),
     send: (command: Command) => request((socket) => socket.timeout(5000).emitWithAck("command", command)),
   };
 }

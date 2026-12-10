@@ -63,6 +63,7 @@ export type ActionLog = { playerId: string; actionId: ActionId; title: string; t
 export type Player = {
   id: string;
   nickname: string;
+  isBot?: true;
   token: string;
   socketId?: string;
   disconnectedAt?: number;
@@ -105,6 +106,7 @@ export type Room = {
 export type PublicPlayer = {
   id: string;
   nickname: string;
+  isBot?: true;
   connected: boolean;
   participates: boolean;
   alive: boolean;
@@ -114,6 +116,7 @@ export type PublicPlayer = {
 
 export type PlayerView = {
   code: string;
+  preview?: "self" | "bot";
   hostId: string;
   hostTransferAt?: number;
   settings: RoomSettings;
@@ -138,9 +141,12 @@ export type PlayerView = {
 export type Session = { code: string; token: string };
 export const sessionSchema = z.strictObject({ code: roomCodeSchema, token: z.string().regex(/^[\da-f]{64}$/) });
 export const joinSchema = z.strictObject({ code: roomCodeSchema, nickname });
+export const previewSchema = z.strictObject({ playerId: playerId.nullable() });
 
 export const commandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("start") }),
+  z.strictObject({ type: z.literal("add-bot") }),
+  z.strictObject({ type: z.literal("remove-bot"), targetId: playerId }),
   z.strictObject({ type: z.literal("theme"), theme: z.enum(themes) }),
   z.strictObject({ type: z.literal("claim-host") }),
   z.strictObject({ type: z.literal("reveal"), kind: z.enum(cardKinds), round: z.number().int().positive() }),
@@ -167,6 +173,7 @@ export type Reply<T = undefined> =
 export interface ClientToServerEvents {
   join: (input: z.input<typeof joinSchema>, ack: (reply: Reply<Session>) => void) => void;
   resume: (input: Session, ack: (reply: Reply<Session>) => void) => void;
+  preview: (input: z.input<typeof previewSchema>, ack: (reply: Reply) => void) => void;
   command: (input: Command, ack: (reply: Reply) => void) => void;
 }
 

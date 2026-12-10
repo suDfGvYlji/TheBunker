@@ -79,6 +79,8 @@ it("рассылает персональные состояния, восста
   const lobby = nextView(host);
   expect(await host.timeout(1000).emitWithAck("resume", session)).toMatchObject({ ok: true });
   const hostId = (await lobby).self.id;
+  expect(await host.timeout(1000).emitWithAck("command", { type: "add-bot" })).toMatchObject({ ok: false });
+  expect(await host.timeout(1000).emitWithAck("preview", { playerId: hostId })).toMatchObject({ ok: false });
 
   const guests = [];
   for (const nickname of ["Проводник", "Связист", "Метеоролог"]) {
@@ -116,4 +118,68 @@ it("рассылает персональные состояния, восста
   await revoked;
   await disconnected;
   expect(host.connected).toBe(false);
+});
+
+it("автоматизирует ботов и отдаёт их личный вид только ведущему отладочной комнаты", async () => {
+  const response = await fetch(`${address}/rooms`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nickname: "Бот 1", debugMode: true, maxPlayers: 4 }),
+  });
+  const created: Reply<Session> = await response.json();
+  if (!created.ok) throw new Error(created.error);
+  const host = (await connect()).timeout(1000);
+  const lobby = nextView(host);
+  expect(await host.emitWithAck("resume", created.data)).toMatchObject({ ok: true });
+  const hostId = (await lobby).self.id;
+  const guest = (await connect()).timeout(1000);
+  const joined = nextView(guest);
+  expect(await guest.emitWithAck("join", { code: created.data.code, nickname: "Гость" })).toMatchObject({ ok: true });
+  const guestId = (await joined).self.id;
+  expect(await guest.emitWithAck("command", { type: "add-bot" })).toMatchObject({ ok: false });
+  expect(await host.emitWithAck("command", { type: "remove-bot", targetId: guestId })).toMatchObject({ ok: false });
+
+  const added = nextView(host);
+  expect(await host.emitWithAck("command", { type: "add-bot" })).toMatchObject({ ok: true });
+  const bot = (await added).players.find((player) => player.isBot)!;
+  expect(bot).toMatchObject({ nickname: "Бот 2", connected: true });
+  const removed = nextView(host);
+  expect(await host.emitWithAck("command", { type: "remove-bot", targetId: bot.id })).toMatchObject({ ok: true });
+  expect((await removed).players.some((player) => player.id === bot.id)).toBe(false);
+
+  await host.emitWithAck("command", { type: "add-bot" });
+  await host.emitWithAck("command", { type: "add-bot" });
+  expect(await host.emitWithAck("command", { type: "add-bot" })).toMatchObject({ ok: false });
+  const started = nextView(host, "reveal-round");
+  expect(await host.emitWithAck("command", { type: "start" })).toMatchObject({ ok: true });
+  const hostView = await started;
+  const botView = hostView.players.find((player) => player.isBot)!;
+  expect(botView.cards.filter((card) => card.value)).toHaveLength(1);
+  expect(await guest.emitWithAck("preview", { playerId: botView.id })).toMatchObject({ ok: false });
+  expect(await host.emitWithAck("preview", { playerId: guestId })).toMatchObject({ ok: false });
+
+  const asBot = nextView(host, "reveal-round");
+  expect(await host.emitWithAck("preview", { playerId: botView.id })).toMatchObject({ ok: true });
+  const botPerspective = await asBot;
+  expect(botPerspective.preview).toBe("bot");
+  expect(botPerspective.self.id).toBe(botView.id);
+  expect(botPerspective.self.cards.every((card) => !!card.value)).toBe(true);
+  expect(botPerspective.players.find((player) => player.id === hostId)?.cards.every((card) => !card.value)).toBe(true);
+  expect(botPerspective.players.find((player) => player.isBot && player.id !== botView.id)?.cards
+    .filter((card) => card.value)).toHaveLength(1);
+  expect(botPerspective.players.every((player) => !player.progress)).toBe(true);
+  expect(await host.emitWithAck("command", { type: "reveal", round: 1, kind: "health" })).toMatchObject({ ok: false });
+
+  const asSelf = nextView(host, "reveal-round");
+  expect(await host.emitWithAck("preview", { playerId: hostId })).toMatchObject({ ok: true });
+  expect(await asSelf).toMatchObject({ preview: "self", self: { id: hostId } });
+  expect(await host.emitWithAck("command", { type: "reveal", round: 1, kind: "health" })).toMatchObject({ ok: true });
+  expect(await host.emitWithAck("command", { type: "open-voting", round: 1, ballotId: 0 })).toMatchObject({ ok: false });
+
+  const asHost = nextView(host, "reveal-round");
+  expect(await host.emitWithAck("preview", { playerId: null })).toMatchObject({ ok: true });
+  expect((await asHost).preview).toBeUndefined();
+  const voting = nextView(host, "voting");
+  expect(await host.emitWithAck("command", { type: "open-voting", round: 1, ballotId: 0 })).toMatchObject({ ok: true });
+  expect((await voting).game).toMatchObject({ voted: 2, eligibleVoters: 4 });
 });

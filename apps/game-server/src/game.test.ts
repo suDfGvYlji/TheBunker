@@ -6,7 +6,7 @@ import { applyCommand, playerView } from "./game";
 
 const content = loadContent();
 
-function setup(seats = 2, hostPlays = true, { debugMode = false, participants = 4 } = {}) {
+function setup(seats = 2, hostPlays = true, { debugMode = false, participants = 4, bots = 0 } = {}) {
   const { nickname, ...settings } = createRoomSchema.parse({ nickname: "Ведущий", bunkerSeats: seats, hostPlays, debugMode });
   const players: Player[] = Array.from({ length: participants + (hostPlays ? 0 : 1) }, (_, index) => ({
     id: randomUUID(),
@@ -24,6 +24,7 @@ function setup(seats = 2, hostPlays = true, { debugMode = false, participants = 
     lastActivity: 0,
   };
   const act = (player: Player, command: Command) => applyCommand(room, player, command, content, 0, 60_000);
+  for (let index = 0; index < bots; index++) act(host, { type: "add-bot" });
   act(host, { type: "start" });
   const game = room.game!;
   const open = () => act(host, { type: "open-voting", round: game.round, ballotId: game.ballotId });
@@ -77,6 +78,25 @@ describe("Режим отладки", () => {
     expect(() => act(host, { type: "finish-solo", ballotId: game.ballotId })).toThrow("одиночную");
     open();
     expect(game.phase).toBe("voting");
+  });
+
+  it("оставляет один голос для подсчёта, когда у финальной пары есть бот", () => {
+    const human = setup(1, true, { debugMode: true, participants: 1, bots: 1 });
+    const bot = [...human.room.players.values()].find((player) => player.isBot)!;
+    expect(bot.cards.filter((card) => card.revealed)).toHaveLength(1);
+    human.open();
+    expect(human.game.votes).toEqual({});
+    human.vote(human.host, bot);
+    human.close();
+    expect(human.game.eliminated).toEqual([bot.id]);
+    expect(human.game.phase).toBe("finished");
+
+    const automated = setup(1, false, { debugMode: true, participants: 0, bots: 2 });
+    automated.open();
+    expect(automated.game.phase).toBe("voting");
+    expect(Object.keys(automated.game.votes)).toHaveLength(1);
+    automated.close();
+    expect(automated.game.phase).toBe("finished");
   });
 });
 

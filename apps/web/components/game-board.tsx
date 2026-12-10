@@ -18,7 +18,7 @@ export function GameBoard({ view, disabled, send, startButton }: { view: PlayerV
   const { phase, game, self, players } = view;
   if (!game || phase === "lobby") return null;
   const me = players.find((player) => player.id === self.id);
-  const isHost = view.hostId === self.id;
+  const isHost = view.hostId === self.id && !view.preview;
   const voting = phase === "voting" || phase === "revote";
   const revealing = phase === "reveal-round";
   const lastEliminated = game.eliminated.at(-1);
@@ -139,10 +139,13 @@ function VotingPanel({ view, game, disabled, send, canVote }: { view: PlayerView
   const candidates = view.players.filter((player) => game.candidates.includes(player.id));
   const options = canVote ? candidates.filter((player) => player.id !== view.self.id) : [];
   const twoPlayers = candidates.length === 2 && view.players.filter((player) => player.participates && player.alive).length === 2;
+  const botInFinalPair = twoPlayers && candidates.some((player) => player.isBot);
   return (
     <>
       <p className="muted">Проголосовали {game.voted} из {game.eligibleVoters}.</p>
-      {twoPlayers && <p className="hint muted">Если оба проголосуют друг против друга, будет ничья. Ведущий может завершить голосование после первого голоса.</p>}
+      {twoPlayers && <p className="hint muted">{botInFinalPair
+        ? "Чтобы избежать ничьей, в этой паре голосует один участник. Если в паре есть человек, голосует он. Ведущий затем подводит итог."
+        : "Если оба проголосуют друг против друга, будет ничья. Ведущий может завершить голосование после первого голоса."}</p>}
       {options.length > 0 ? (
         <>
           <p className="hint muted">Выберите, кто выбывает. До подсчёта голос можно изменить.</p>
@@ -163,7 +166,7 @@ function VotingPanel({ view, game, disabled, send, canVote }: { view: PlayerView
           </div>
         </>
       ) : <p className="hint muted">Кандидаты: {candidates.map((player) => player.nickname).join(", ") || "пока нет"}.</p>}
-      {view.hostId === view.self.id && (
+      {view.hostId === view.self.id && !view.preview && (
         <button className="button primary" type="button" disabled={disabled} onClick={() => send({ type: "close-voting", ballotId: game.ballotId })}>Подсчитать голоса</button>
       )}
     </>
@@ -200,7 +203,9 @@ function PlayerCard({ player }: { player: PublicPlayer }) {
     <article className="panel player-card">
       <div className="section-heading">
         <h3>{player.nickname}</h3>
-        <span className={player.connected ? "presence online" : "presence"} aria-label={player.connected ? "В сети" : "Не в сети"} role="img" />
+        {player.isBot
+          ? <span className="muted hint">Бот</span>
+          : <span className={player.connected ? "presence online" : "presence"} aria-label={player.connected ? "В сети" : "Не в сети"} role="img" />}
       </div>
       {(!player.alive || player.progress) && (
         <p className="muted hint">

@@ -2,13 +2,14 @@ import { randomInt } from "node:crypto";
 import { cardKinds, minimumPlayers, type Command, type GameState, type Player, type PlayerView, type Room } from "@bunker/shared";
 import { useAction } from "./actions";
 import type { Content } from "./content";
+import { createPlayer, getNicknameKey } from "./rooms";
 import { living, pick, recordReveal, requireRule, voting } from "./rules";
 
 export { RuleError } from "./rules";
 
 function start(room: Room, content: Content): void {
   requireRule(!room.game || room.game.phase === "finished", "Игра уже идёт.");
-  const players = [...room.players.values()].filter((player) => player.participates && player.socketId);
+  const players = [...room.players.values()].filter((player) => player.participates && (player.socketId || player.isBot));
   const required = minimumPlayers(room.settings.debugMode);
   requireRule(players.length >= required, required === 1
     ? "Для старта нужен хотя бы один подключённый игрок с персонажем."
@@ -120,7 +121,61 @@ function nextRound(room: Room, game: GameState): void {
   ]));
 }
 
+function castVote(room: Room, game: GameState, player: Player, targetId: string): void {
+  requireRule(targetId !== player.id, "Нельзя голосовать за себя.");
+  requireRule(game.candidates.includes(targetId), "За этого игрока сейчас нельзя голосовать.");
+  game.votes[player.id] = targetId;
+  if (eligibleVoters(room, game).every((voter) => !!game.votes[voter.id])) concludeBallot(room, game);
+}
+
+function addBot(room: Room, now: number): void {
+  const players = [...room.players.values()];
+  requireRule(players.filter((player) => player.participates).length < room.settings.maxPlayers,
+    "В комнате больше нет свободных мест.");
+  const nicknames = new Set(players.map((player) => getNicknameKey(player.nickname)));
+  let number = 1;
+  while (nicknames.has(getNicknameKey(`Бот ${number}`))) number++;
+  const bot = createPlayer(`Бот ${number}`, true, now);
+  bot.isBot = true;
+  room.players.set(bot.id, bot);
+}
+
+function advanceBots(room: Room): void {
+  const game = room.game;
+  if (!room.settings.debugMode || !game) return;
+  const survivors = living(room);
+  if (game.phase === "reveal-round") {
+    for (const bot of survivors.filter((player) => player.isBot)) {
+      const remaining = Math.max(0, game.revealTargets[bot.id] - (game.revealedThisRound[bot.id] ?? 0));
+      for (const card of bot.cards.filter((card) => !card.revealed).slice(0, remaining)) {
+        card.revealed = true;
+        recordReveal(game, bot.id);
+      }
+    }
+    return;
+  }
+
+  while (voting(game)) {
+    const bot = eligibleVoters(room, game).find((player) => player.isBot && !game.votes[player.id]);
+    if (!bot) return;
+    // Two opposing votes would always tie. Leave the host one vote to count.
+    if (survivors.length === 2 && game.candidates.length === 2 &&
+      (survivors.some((player) => !player.isBot) || Object.keys(game.votes).length > 0)) return;
+    const candidates = game.candidates.filter((id) => id !== bot.id);
+    const target = candidates.find((id) => room.players.get(id)?.isBot) ?? candidates[0];
+    if (!target) return;
+    castVote(room, game, bot, target);
+  }
+}
+
 export function applyCommand(
+  room: Room, player: Player, command: Command, content: Content, now: number, hostGraceMs: number,
+): void {
+  performCommand(room, player, command, content, now, hostGraceMs);
+  advanceBots(room);
+}
+
+function performCommand(
   room: Room, player: Player, command: Command, content: Content, now: number, hostGraceMs: number,
 ): void {
   const host = () => requireRule(room.hostId === player.id, "Это действие доступно только ведущему.");
@@ -129,12 +184,23 @@ export function applyCommand(
       host();
       start(room, content);
       return;
+    case "add-bot":
+    case "remove-bot":
+      host();
+      requireRule(room.settings.debugMode && !room.game, "Управление ботами доступно в отладочном лобби.");
+      if (command.type === "add-bot") {
+        addBot(room, now);
+      } else {
+        requireRule(room.players.get(command.targetId)?.isBot, "Такого бота нет в комнате.");
+        room.players.delete(command.targetId);
+      }
+      return;
     case "theme":
       host();
       room.settings.theme = command.theme;
       return;
     case "claim-host":
-      requireRule(player.participates && room.hostAbsentSince !== undefined &&
+      requireRule(!player.isBot && player.participates && room.hostAbsentSince !== undefined &&
         now >= room.hostAbsentSince + hostGraceMs, "Ведущий ещё может вернуться.");
       room.hostId = player.id;
       delete room.hostAbsentSince;
@@ -167,10 +233,7 @@ export function applyCommand(
       return;
     case "vote": {
       requireRule(voting(game) && game.ballotId === command.ballotId && player.alive, "Голосование недоступно.");
-      requireRule(command.targetId !== player.id, "Нельзя голосовать за себя.");
-      requireRule(game.candidates.includes(command.targetId), "За этого игрока сейчас нельзя голосовать.");
-      game.votes[player.id] = command.targetId;
-      if (eligibleVoters(room, game).every((voter) => !!game.votes[voter.id])) concludeBallot(room, game);
+      castVote(room, game, player, command.targetId);
       return;
     }
     case "close-voting":
@@ -188,11 +251,12 @@ export function applyCommand(
   }
 }
 
-export function playerView(room: Room, player: Player, hostGraceMs: number): PlayerView {
+export function playerView(room: Room, player: Player, hostGraceMs: number, preview?: PlayerView["preview"]): PlayerView {
   const game = room.game;
-  const isHost = player.id === room.hostId;
+  const isHost = !preview && player.id === room.hostId;
   return {
     code: room.code,
+    preview,
     settings: { ...room.settings },
     hostId: room.hostId,
     hostTransferAt: room.hostAbsentSince === undefined ? undefined : room.hostAbsentSince + hostGraceMs,
@@ -200,7 +264,8 @@ export function playerView(room: Room, player: Player, hostGraceMs: number): Pla
     players: [...room.players.values()].map((item) => ({
       id: item.id,
       nickname: item.nickname,
-      connected: Boolean(item.socketId),
+      isBot: item.isBot,
+      connected: Boolean(item.socketId || item.isBot),
       participates: item.participates,
       alive: item.alive,
       cards: item.cards.map(({ kind, value, revealed }) => ({

@@ -3,6 +3,7 @@ import {
   commandSchema,
   createRoomSchema,
   joinSchema,
+  previewSchema,
   sessionSchema,
   type ClientToServerEvents,
   type Player,
@@ -19,7 +20,7 @@ import type { Content } from "./content";
 import { applyCommand, playerView, RuleError } from "./game";
 import { RoomError, Rooms } from "./rooms";
 
-type SocketData = { session?: { code: string; playerId: string } };
+type SocketData = { session?: { code: string; playerId: string }; previewPlayerId?: string };
 type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 
 class RateWindow {
@@ -49,6 +50,16 @@ class RateWindow {
 }
 
 const busy = { ok: false, error: "Слишком много запросов. Попробуйте чуть позже." } as const;
+
+function canPreview(room: Room, player: Player) {
+  return room.settings.debugMode && room.hostId === player.id;
+}
+
+function previewTarget(room: Room, player: Player, playerId: string | undefined) {
+  if (!playerId || !canPreview(room, player)) return undefined;
+  const target = room.players.get(playerId);
+  return target && (target.isBot || (target.id === player.id && target.participates)) ? target : undefined;
+}
 
 export function createGameServer(config: GameServerConfig, content: Content, logger: Logger, rooms = new Rooms()) {
   const origins = new Set(config.ALLOWED_ORIGINS);
@@ -116,10 +127,18 @@ export function createGameServer(config: GameServerConfig, content: Content, log
   };
   app.use(handleHttpError);
 
+  function publishPlayer(socket: GameSocket, room: Room, player: Player) {
+    const target = previewTarget(room, player, socket.data.previewPlayerId);
+    if (!target) delete socket.data.previewPlayerId;
+    socket.emit("view", playerView(room, target ?? player, config.HOST_GRACE_MS,
+      target ? (target.id === player.id ? "self" : "bot") : undefined));
+  }
+
   function publish(room: Room) {
     for (const player of room.players.values()) {
       if (!player.socketId) continue;
-      io.sockets.sockets.get(player.socketId)?.emit("view", playerView(room, player, config.HOST_GRACE_MS));
+      const socket = io.sockets.sockets.get(player.socketId);
+      if (socket) publishPlayer(socket, room, player);
     }
   }
 
@@ -136,6 +155,7 @@ export function createGameServer(config: GameServerConfig, content: Content, log
     }
     const previous = rooms.connect(room, player, socket.id, now);
     socket.data.session = { code: room.code, playerId: player.id };
+    if (current?.player.id !== player.id) delete socket.data.previewPlayerId;
     if (previous && previous !== socket.id) {
       const replaced = io.sockets.sockets.get(previous);
       replaced?.emit("session-replaced");
@@ -193,6 +213,26 @@ export function createGameServer(config: GameServerConfig, content: Content, log
       }
     });
 
+    socket.on("preview", (payload, ack) => {
+      if (typeof ack !== "function") return;
+      const now = Date.now();
+      if (!allow(now)) return ack(busy);
+      const session = active(socket);
+      if (!session) return ack({ ok: false, error: "Сначала войдите в комнату.", code: "session-expired" });
+      const input = previewSchema.safeParse(payload);
+      if (!input.success) return ack({ ok: false, error: "Выберите игрока для просмотра." });
+      const { room, player } = session;
+      const { playerId } = input.data;
+      if (playerId !== null && !previewTarget(room, player, playerId)) {
+        return ack({ ok: false, error: "Этот вид доступен только ведущему отладочной комнаты для своего персонажа или бота." });
+      }
+      if (playerId === null) delete socket.data.previewPlayerId;
+      else socket.data.previewPlayerId = playerId;
+      rooms.touch(room, now);
+      ack({ ok: true, data: undefined });
+      publishPlayer(socket, room, player);
+    });
+
     socket.on("command", (payload, ack) => {
       if (typeof ack !== "function") return;
       const now = Date.now();
@@ -202,6 +242,10 @@ export function createGameServer(config: GameServerConfig, content: Content, log
       const command = commandSchema.safeParse(payload);
       if (!command.success) return ack({ ok: false, error: "Некорректное игровое действие." });
       const { room, player } = session;
+      const target = previewTarget(room, player, socket.data.previewPlayerId);
+      if (target && (target.id !== player.id || !["reveal", "vote", "action"].includes(command.data.type))) {
+        return ack({ ok: false, error: "Вернитесь к виду ведущего, чтобы выполнить это действие." });
+      }
       try {
         applyCommand(room, player, command.data, content, now, config.HOST_GRACE_MS);
         rooms.touch(room, now);
@@ -232,6 +276,7 @@ export function createGameServer(config: GameServerConfig, content: Content, log
         const socket = io.sockets.sockets.get(player.socketId);
         if (!socket) continue;
         delete socket.data.session;
+        delete socket.data.previewPlayerId;
         socket.emit("room-closed");
       }
       logger.debug({ room: room.code }, "Комната закрыта по таймауту");

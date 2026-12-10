@@ -40,7 +40,7 @@ export class RoomError extends Error {
   }
 }
 
-function createPlayer(nickname: string, participates: boolean, now: number): Player {
+export function createPlayer(nickname: string, participates: boolean, now: number): Player {
   return {
     id: randomUUID(),
     nickname,
@@ -52,7 +52,7 @@ function createPlayer(nickname: string, participates: boolean, now: number): Pla
   };
 }
 
-function getNicknameKey(nickname: string) {
+export function getNicknameKey(nickname: string) {
   return nickname.normalize("NFKC").toLowerCase();
 }
 
@@ -102,7 +102,7 @@ export class Rooms {
     const supplied = Buffer.from(token, "hex");
     const player = room && [...room.players.values()].find((candidate) => {
       const expected = Buffer.from(candidate.token, "hex");
-      return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+      return !candidate.isBot && supplied.length === expected.length && timingSafeEqual(supplied, expected);
     });
     if (!room || !player) {
       throw new RoomError("Сессия истекла. Войдите в комнату заново.", "session-expired");

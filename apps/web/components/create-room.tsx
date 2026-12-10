@@ -79,7 +79,7 @@ export function CreateRoom() {
             <input name="debugMode" type="checkbox" aria-describedby="debug-hint" />
             Режим отладки
           </label>
-          <p className="muted hint" id="debug-hint">Можно начать с одним игроком. Одиночная партия проходит без голосования.</p>
+          <p className="muted hint" id="debug-hint">Можно сыграть в одиночку, добавить ботов в лобби и переключать вид игрока.</p>
           <div className="form-grid">
             <label className="field">
               Лимит игроков
