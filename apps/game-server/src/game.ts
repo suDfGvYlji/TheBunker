@@ -40,7 +40,7 @@ function start(room: Room, content: Content): void {
     round: 1,
     solo,
     seats,
-    catastrophe: pick(content.catastrophes),
+    catastrophe: room.customScenario ?? pick(content.catastrophes),
     bunker: pick(content.bunkers),
     revealedThisRound: {},
     revealTargets: Object.fromEntries(players.map((player) => [player.id, room.settings.revealsPerRound])),
@@ -195,9 +195,10 @@ function performCommand(
         room.players.delete(command.targetId);
       }
       return;
-    case "theme":
+    case "set-custom-scenario":
       host();
-      room.settings.theme = command.theme;
+      requireRule(!room.game || room.game.phase === "finished", "Сценарий можно менять до начала игры или после её завершения.");
+      room.customScenario = command.customScenario || undefined;
       return;
     case "claim-host":
       requireRule(!player.isBot && player.participates && room.hostAbsentSince !== undefined &&
@@ -258,6 +259,7 @@ export function playerView(room: Room, player: Player, hostGraceMs: number, prev
     code: room.code,
     preview,
     settings: { ...room.settings },
+    ...(isHost && (!game || game.phase === "finished") ? { customScenario: room.customScenario ?? "" } : {}),
     hostId: room.hostId,
     hostTransferAt: room.hostAbsentSince === undefined ? undefined : room.hostAbsentSince + hostGraceMs,
     phase: game?.phase ?? "lobby",

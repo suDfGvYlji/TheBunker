@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
-import { cardKinds, type ClientToServerEvents, type PlayerView, type Reply, type ServerToClientEvents, type Session } from "@bunker/shared";
+import { cardKinds, maxCustomScenarioLength, type ClientToServerEvents, type PlayerView, type Reply, type ServerToClientEvents, type Session } from "@bunker/shared";
 import pino from "pino";
 import { io, type Socket } from "socket.io-client";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -65,10 +65,11 @@ it("принимает разрешённый origin и проверяет на�
 });
 
 it("рассылает персональные состояния, восстанавливает токен и отзывает старый сокет", async () => {
+  const scenario = "Над городом погасло солнце, а запасы топлива закончились.";
   const response = await fetch(`${address}/rooms`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ nickname: "Оператор" }),
+    body: JSON.stringify({ nickname: "Оператор", customScenario: `  ${scenario}  ` }),
   });
   expect(response.status).toBe(201);
   const created: Reply<Session> = await response.json();
@@ -78,7 +79,10 @@ it("рассылает персональные состояния, восста
   const host = await connect();
   const lobby = nextView(host);
   expect(await host.timeout(1000).emitWithAck("resume", session)).toMatchObject({ ok: true });
-  const hostId = (await lobby).self.id;
+  const hostLobby = await lobby;
+  const hostId = hostLobby.self.id;
+  expect(hostLobby.customScenario).toBe(scenario);
+  expect(hostLobby.settings).not.toHaveProperty("theme");
   expect(await host.timeout(1000).emitWithAck("command", { type: "add-bot" })).toMatchObject({ ok: false });
   expect(await host.timeout(1000).emitWithAck("preview", { playerId: hostId })).toMatchObject({ ok: false });
 
@@ -92,16 +96,20 @@ it("рассылает персональные состояния, восста
     const joined = nextView(guest);
     expect(await guest.timeout(1000).emitWithAck("join", { code: session.code, nickname }))
       .toMatchObject({ ok: true });
-    await joined;
+    expect(await joined).not.toHaveProperty("customScenario");
     guests.push(guest);
   }
 
+  expect(await guests[0].timeout(1000).emitWithAck("command", { type: "set-custom-scenario", customScenario: "" }))
+    .toMatchObject({ ok: false });
   const hostUpdate = nextView(host, "reveal-round");
   const guestUpdate = nextView(guests[0], "reveal-round");
   expect(await host.timeout(1000).emitWithAck("command", { type: "start" })).toMatchObject({ ok: true });
   const hostView = await hostUpdate;
   const guestView = await guestUpdate;
   expect(hostView.phase).toBe("reveal-round");
+  expect(hostView.game?.catastrophe).toBe(scenario);
+  expect(guestView.game?.catastrophe).toBe(scenario);
   expect(hostView.self.cards.map((card) => card.kind)).toEqual(cardKinds);
   expect(guestView.players.find((player) => player.id === hostId)?.cards).toEqual(
     hostView.self.cards.map(({ kind }) => ({ kind, revealed: false })),
@@ -118,6 +126,55 @@ it("рассылает персональные состояния, восста
   await revoked;
   await disconnected;
   expect(host.connected).toBe(false);
+});
+
+it("принимает один сценарий, позволяет заменить его между партиями и возвращает стандартную колоду после очистки", async () => {
+  async function create(customScenario: unknown) {
+    return fetch(`${address}/rooms`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nickname: "Оператор", debugMode: true, customScenario }),
+    });
+  }
+
+  expect((await create(["Море отступило.", "Время остановилось."])).status).toBe(400);
+  expect((await create("я".repeat(maxCustomScenarioLength + 1))).status).toBe(400);
+  expect((await create("Снег\u0000идёт")).status).toBe(400);
+
+  const customScenario = "Море отступило от берега.\nВ порту закончилась питьевая вода.";
+  const response = await create(`  ${customScenario.replace("\n", "\r\n")}  `);
+  const created: Reply<Session> = await response.json();
+  if (!created.ok) throw new Error(created.error);
+  const host = (await connect()).timeout(1000);
+  const lobby = nextView(host);
+  expect(await host.emitWithAck("resume", created.data)).toMatchObject({ ok: true });
+  expect((await lobby).customScenario).toBe(customScenario);
+
+  const firstRound = nextView(host, "reveal-round");
+  expect(await host.emitWithAck("command", { type: "start" })).toMatchObject({ ok: true });
+  const firstGame = (await firstRound).game!;
+  expect(firstGame.catastrophe).toBe(customScenario);
+  const clear = { type: "set-custom-scenario" as const, customScenario: "  " };
+  expect(await host.emitWithAck("command", clear)).toMatchObject({ ok: false });
+
+  const finished = nextView(host, "finished");
+  expect(await host.emitWithAck("command", { type: "finish-solo", ballotId: firstGame.ballotId }))
+    .toMatchObject({ ok: true });
+  await finished;
+  const replacement = "Сутки стали длиться один час.";
+  const edited = nextView(host, "finished");
+  expect(await host.emitWithAck("command", { type: "set-custom-scenario", customScenario: replacement }))
+    .toMatchObject({ ok: true });
+  const updated = await edited;
+  expect(updated.customScenario).toBe(replacement);
+  expect(updated.game?.catastrophe).toBe(firstGame.catastrophe);
+
+  const saved = nextView(host, "finished");
+  expect(await host.emitWithAck("command", clear)).toMatchObject({ ok: true });
+  expect((await saved).customScenario).toBe("");
+  const nextRound = nextView(host, "reveal-round");
+  expect(await host.emitWithAck("command", { type: "start" })).toMatchObject({ ok: true });
+  expect(loadContent().catastrophes).toContain((await nextRound).game?.catastrophe);
 });
 
 it("автоматизирует ботов и отдаёт их личный вид только ведущему отладочной комнаты", async () => {

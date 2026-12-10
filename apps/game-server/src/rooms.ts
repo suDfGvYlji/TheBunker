@@ -60,7 +60,7 @@ export class Rooms {
   constructor(readonly store: RoomStore = new MemoryRoomStore()) {}
 
   create(input: CreateRoom, now: number): Session {
-    const { nickname, ...settings } = input;
+    const { nickname, customScenario, ...settings } = input;
     const host = createPlayer(nickname, settings.hostPlays, now);
     for (let attempt = 0; attempt < 20; attempt++) {
       const code = Array.from({ length: 5 }, () => codeAlphabet[randomInt(codeAlphabet.length)]).join("");
@@ -71,6 +71,7 @@ export class Rooms {
         players: new Map([[host.id, host]]),
         hostAbsentSince: now,
         settings,
+        customScenario: customScenario || undefined,
         lastActivity: now,
       });
       return { code, token: host.token };
