@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createRoomSchema, type ActionId, type Command, type Player, type Room } from "@bunker/shared";
+import { cardKinds, commandSchema, createRoomSchema, type ActionId, type Command, type Player, type Room } from "@bunker/shared";
 import { loadContent } from "./content";
 import { applyCommand, playerView } from "./game";
 
@@ -47,7 +47,7 @@ describe("Режим отладки", () => {
   it("даёт одному игроку раскрывать карты, завершить партию и сыграть снова", () => {
     const { room, game, host, act, open } = setup(2, true, { debugMode: true, participants: 1 });
     expect(game).toMatchObject({ phase: "reveal-round", seats: 1, solo: true });
-    expect(host.cards).toHaveLength(7);
+    expect(host.cards.map((card) => card.kind)).toEqual(cardKinds);
     const finish = { type: "finish-solo", ballotId: game.ballotId } as const;
     act(host, { type: "reveal", kind: "profession", round: game.round });
     expect(host.cards.find(({ kind }) => kind === "profession")?.revealed).toBe(true);
@@ -164,6 +164,29 @@ describe("Голосование", () => {
 });
 
 describe("Карты и приватность", () => {
+  it.each(["inventory", "largeInventory", "humanTrait"] as const)("выдаёт, обменивает и раскрывает характеристику %s", (kind) => {
+    const { room, game, players: [a, b], act } = setup();
+    const first = a.cards.find((card) => card.kind === kind)!;
+    const second = b.cards.find((card) => card.kind === kind)!;
+    expect(content.characteristics[kind]).toContain(first.value);
+    expect(content.characteristics[kind]).toContain(second.value);
+    const [firstValue, secondValue] = content.characteristics[kind];
+    first.value = firstValue;
+    second.value = secondValue;
+    expect(playerView(room, b, 0).players[0].cards.find((card) => card.kind === kind))
+      .toEqual({ kind, revealed: false });
+
+    a.action = content.actions.find((card) => card.id === "exchange");
+    act(a, commandSchema.parse({
+      type: "action", actionId: "exchange", targetId: b.id, kind, round: game.round, ballotId: game.ballotId,
+    }));
+    expect(first.value).toBe(secondValue);
+    expect(second.value).toBe(firstValue);
+    act(a, commandSchema.parse({ type: "reveal", kind, round: game.round }));
+    expect(playerView(room, b, 0).players[0].cards.find((card) => card.kind === kind))
+      .toEqual({ kind, value: secondValue, revealed: true });
+  });
+
   it("выдаёт только свои закрытые карты и скрывает голоса и токены других игроков", () => {
     const { room, game, players: [a, b], act, open, vote } = setup();
     b.cards[0].value = "закрытая карта второго игрока";

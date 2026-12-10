@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
@@ -11,9 +11,12 @@ export type Content = {
   actions: ActionCard[];
 };
 
-export function loadContent(directory = fileURLToPath(new URL("../../../data/", import.meta.url))): Content {
-  const read = <T>(name: string, schema: z.ZodType<T>): T => {
-    const path = resolve(directory, name + ".json");
+const bundledDirectory = fileURLToPath(new URL("../../../data/", import.meta.url));
+
+export function loadContent(directory = bundledDirectory): Content {
+  const read = <T>(name: string, schema: z.ZodType<T>, fallback?: string): T => {
+    const primary = resolve(directory, name + ".json");
+    const path = fallback && !existsSync(primary) && existsSync(fallback) ? fallback : primary;
     try {
       return schema.parse(JSON.parse(readFileSync(path, "utf8")));
     } catch (cause) {
@@ -29,7 +32,9 @@ export function loadContent(directory = fileURLToPath(new URL("../../../data/", 
       health: read("health", deck),
       hobby: read("hobbies", deck),
       phobia: read("phobias", deck),
-      luggage: read("luggage", deck),
+      inventory: read("inventory", deck, resolve(directory, "luggage.json")),
+      largeInventory: read("large-inventory", deck, resolve(bundledDirectory, "large-inventory.json")),
+      humanTrait: read("human-traits", deck, resolve(bundledDirectory, "human-traits.json")),
       fact: read("facts", deck),
     },
     catastrophes: read("catastrophes", entries.min(10)),

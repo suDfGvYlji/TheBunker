@@ -9,11 +9,15 @@ export const cardLabels = {
   health: "Здоровье",
   hobby: "Хобби",
   phobia: "Фобия",
-  luggage: "Багаж",
+  inventory: "Инвентарь",
+  largeInventory: "Крупный инвентарь",
+  humanTrait: "Человеческая черта",
   fact: "Дополнительный факт",
 } as const;
 
-export const cardKinds = ["profession", "bio", "health", "hobby", "phobia", "luggage", "fact"] as const;
+export const cardKinds = [
+  "profession", "bio", "health", "hobby", "phobia", "inventory", "largeInventory", "humanTrait", "fact",
+] as const;
 export type CardKind = (typeof cardKinds)[number];
 export type Card = { kind: CardKind; value: string; revealed: boolean };
 
