@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-export const themes = ["wasteland", "minimal", "terminal", "light"] as const;
+export const defaultTheme = "new-year";
+export const themes = [defaultTheme, "wasteland", "minimal", "terminal", "light"] as const;
 export type ThemeId = (typeof themes)[number];
 
 export const cardLabels = {
@@ -54,7 +55,7 @@ export const createRoomSchema = z.strictObject({
   debugMode: z.boolean().default(false),
   maxPlayers: z.number().int().min(minPlayers).max(maxPlayersLimit).default(16),
   bunkerSeats: z.number().int().min(1).max(maxPlayersLimit - 1).optional(),
-  theme: z.enum(themes).default("wasteland"),
+  theme: z.enum(themes).default(defaultTheme),
   revealsPerRound: z.number().int().min(1).max(cardKinds.length).default(1),
 }).refine((value) => value.bunkerSeats === undefined || value.bunkerSeats < value.maxPlayers);
 export type CreateRoomInput = z.input<typeof createRoomSchema>;

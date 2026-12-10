@@ -1,0 +1,335 @@
+.ny .ny-game-board {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+.ny .ny-game-opening {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.ny .ny-game-card {
+  padding: clamp(20px, 3vw, 32px);
+  border-color: var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.ny .ny-game-card.scenario {
+  gap: 18px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 10%, var(--surface)), var(--surface));
+}
+
+.ny .ny-game-card.scenario > h2,
+.ny .ny-game-card.phase-panel > h2 {
+  font-size: clamp(1.7rem, 3.2vw, 2.125rem);
+  line-height: 1.2;
+}
+
+.ny .ny-game-card .eyebrow {
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.ny .ny-game-card .bunker-info {
+  gap: 14px;
+  padding-top: 18px;
+  border-color: var(--line);
+}
+
+.ny .ny-game-card .bunker-info h3 {
+  font-size: 1.375rem;
+}
+
+.ny .ny-game-card .room-settings {
+  gap: 14px;
+  font-size: 1rem;
+}
+
+.ny .ny-game-card .room-settings > div {
+  grid-template-columns: 140px minmax(0, 1fr);
+}
+
+.ny .ny-game-card .stats {
+  gap: 14px;
+  font-size: 1rem;
+}
+
+.ny .ny-game-card.phase-panel {
+  gap: 16px;
+}
+
+.ny .ny-game-card.phase-panel > .muted {
+  max-width: 72ch;
+  font-size: 1.05rem;
+  line-height: 1.6;
+}
+
+.ny .ny-game-card.phase-panel > .button.primary {
+  min-height: 56px;
+  padding-inline: 24px;
+  color: var(--accent-text);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-size: 1rem;
+}
+
+.ny .character-section.ny-game-card {
+  gap: 22px;
+}
+
+.ny .ny-game-card > .section-heading > h2 {
+  font-size: clamp(1.8rem, 4vw, 2.5rem);
+}
+
+.ny .ny-game-card .count {
+  padding: 8px 14px;
+  color: var(--accent);
+  background: var(--raised);
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+
+.ny .ny-game-card .self-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 14px;
+}
+
+.ny .ny-game-card .self-cards .stat-card {
+  min-height: 154px;
+  grid-template-rows: auto 1fr auto;
+  gap: 8px;
+  padding: 18px;
+  border-color: var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+}
+
+.ny .ny-game-card .self-cards dt {
+  font-size: 0.92rem;
+}
+
+.ny .ny-game-card .self-cards dd:not(.card-access) {
+  font-size: 1.03rem;
+  line-height: 1.4;
+}
+
+.ny .ny-game-card .self-cards .card-access {
+  align-self: end;
+}
+
+.ny .ny-game-card .self-cards .button {
+  min-height: 44px;
+  padding-inline: 20px;
+  border-color: var(--control-line);
+  border-radius: 10px;
+}
+
+.ny .ny-game-card .action-card,
+.ny .ny-game-card .private-result {
+  gap: 10px;
+  padding: 24px;
+  border-color: var(--accent);
+  border-radius: 16px;
+}
+
+.ny .ny-game-card .action-card h3,
+.ny .ny-game-card .private-result h3 {
+  font-size: 1.55rem;
+}
+
+.ny .ny-game-card .action-card .muted,
+.ny .ny-game-card .private-result p {
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+.ny .ny-player-table-card {
+  display: grid;
+  gap: 18px;
+}
+
+.ny .ny-player-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent) var(--raised);
+}
+
+.ny .ny-player-table-wrap:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.ny .ny-player-table-wrap::-webkit-scrollbar {
+  height: 10px;
+}
+
+.ny .ny-player-table-wrap::-webkit-scrollbar-track {
+  background: var(--raised);
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.ny .ny-player-table-wrap::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 65%, white), var(--accent) 50%, color-mix(in srgb, var(--accent) 75%, black));
+  border: 2px solid var(--raised);
+  border-radius: 10px;
+}
+
+.ny .ny-player-table {
+  width: 100%;
+  min-width: 1100px;
+  border-collapse: collapse;
+}
+
+.ny .ny-player-table :is(th, td) {
+  padding: 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  text-align: left;
+  vertical-align: top;
+}
+
+.ny .ny-player-table thead th {
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+  border-color: var(--line);
+}
+
+.ny .ny-player-table thead th:first-child,
+.ny .ny-player-table tbody th {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 145px;
+  min-width: 145px;
+  background: var(--surface);
+  box-shadow: 1px 0 var(--line);
+}
+
+.ny .ny-player-table thead th:first-child {
+  z-index: 2;
+}
+
+.ny .ny-player-table td {
+  min-width: 100px;
+}
+
+.ny .ny-player-table .ny-player-self > :is(th, td) {
+  background: var(--raised);
+}
+
+.ny .ny-player-name,
+.ny .ny-player-meta {
+  display: block;
+}
+
+.ny .ny-player-name {
+  color: var(--text);
+  font-size: 0.95rem;
+}
+
+.ny .ny-player-meta {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 500;
+}
+
+.ny .ny-private-value {
+  color: color-mix(in srgb, var(--muted) 86%, var(--accent));
+  font-style: italic;
+}
+
+.ny .ny-hidden-card {
+  display: inline-block;
+  padding: 3px 9px;
+  color: var(--muted);
+  background: var(--raised);
+  border-radius: 6px;
+  font-size: 0.78rem;
+}
+
+.ny .ny-game-log {
+  gap: 18px;
+}
+
+.ny .ny-game-log .log-list {
+  max-height: 400px;
+  gap: 0;
+  padding-right: 8px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--accent) var(--raised);
+}
+
+.ny .ny-game-log .log-list li {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  gap: 14px;
+  padding: 13px 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 75%, transparent);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.ny .ny-log-kind {
+  color: var(--muted);
+  font-size: 0.76rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.ny .ny-game-board .character-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+}
+
+.ny .ny-game-board .player-card {
+  border-color: var(--line);
+  background: var(--surface);
+}
+
+@media (max-width: 620px) {
+  .ny .ny-player-table thead th:first-child,
+  .ny .ny-player-table tbody th {
+    width: 105px;
+    min-width: 105px;
+  }
+
+  .ny .ny-game-card .room-settings > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .ny .ny-game-log .log-list li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}
+
+@media (max-width: 430px) {
+  .ny .ny-game-card {
+    padding: 18px;
+  }
+
+  .ny .ny-game-card .self-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ny .ny-game-card .self-cards .stat-card {
+    min-height: 0;
+  }
+}

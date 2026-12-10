@@ -1,22 +1,19 @@
 import Link from "next/link";
-import type { ThemeId } from "@bunker/shared";
+import { defaultTheme, type ThemeId } from "@bunker/shared";
+import { NewYearFrame } from "./new-year-frame";
 
-export function Shell({ children, theme = "wasteland" }: { children: React.ReactNode; theme?: ThemeId }) {
+export function Shell({ children, theme = defaultTheme }: { children: React.ReactNode; theme?: ThemeId }) {
   return (
-    <div className="shell" data-theme={theme}>
+    <NewYearFrame theme={theme}>
       <header className="site-header">
-        <div className="container flex items-center justify-between gap-4">
-          <Link className="brand" href="/">
-            <span className="brand-mark" aria-hidden="true">✳</span>
-            Бункер
-          </Link>
-          <Link className="header-link" href="/#rules">Правила игры</Link>
-        </div>
+        <Link className="brand" href="/">
+          <span className="brand-mark" aria-hidden="true">✳</span>
+          Бункер
+        </Link>
+        <Link className="header-link" href="/#rules">Правила игры</Link>
       </header>
-      <main className="container site-main">{children}</main>
-      <footer className="site-footer">
-        <div className="container">Бункер · онлайн-игра для компании</div>
-      </footer>
-    </div>
+      <main className="site-main">{children}</main>
+      <footer className="site-footer">Разработчики: dd4rky &amp; spe1l</footer>
+    </NewYearFrame>
   );
 }

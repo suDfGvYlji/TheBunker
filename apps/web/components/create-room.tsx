@@ -1,6 +1,6 @@
 "use client";
 
-import { cardKinds, createRoomSchema, maxPlayersLimit, minPlayers, themes, type Reply, type Session, type ThemeId } from "@bunker/shared";
+import { cardKinds, createRoomSchema, defaultTheme, maxPlayersLimit, minPlayers, themes, type Reply, type Session, type ThemeId } from "@bunker/shared";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { saveSession, serverUrl } from "../lib/session";
@@ -10,7 +10,7 @@ import { Shell } from "./shell";
 export function CreateRoom() {
   const router = useRouter();
   const submitting = useRef(false);
-  const [theme, setTheme] = useState<ThemeId>("wasteland");
+  const [theme, setTheme] = useState<ThemeId>(defaultTheme);
   const [maxPlayers, setMaxPlayers] = useState("16");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);

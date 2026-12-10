@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./new-year-game.css";
 
 export const metadata: Metadata = {
   title: "Бункер — игра на выживание",

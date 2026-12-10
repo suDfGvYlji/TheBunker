@@ -1,6 +1,6 @@
 "use client";
 
-import { cardLabels, type Card, type CardKind, type Command, type Phase, type PlayerView, type PublicPlayer } from "@bunker/shared";
+import { cardKinds, cardLabels, type Card, type CardKind, type Command, type Phase, type PlayerView, type PublicPlayer } from "@bunker/shared";
 import { useState, type FormEvent, type ReactNode } from "react";
 
 type Game = NonNullable<PlayerView["game"]>;
@@ -23,12 +23,12 @@ export function GameBoard({ view, disabled, send, startButton }: { view: PlayerV
   const revealing = phase === "reveal-round";
   const lastEliminated = game.eliminated.at(-1);
   const playerName = (id: string) => players.find((player) => player.id === id)?.nickname ?? "Игрок";
-  const others = players.filter((player) => player.id !== self.id && player.participates && (!game.solo || player.alive));
+  const participants = players.filter((player) => player.participates);
 
   return (
-    <>
-      <div className="game-grid">
-        <section className="panel scenario">
+    <div className="ny-game-board">
+      <div className="ny-game-opening">
+        <section className="panel scenario ny-game-card">
           <p className="eyebrow">Что произошло</p>
           <h2>{game.catastrophe}</h2>
           <div className="bunker-info">
@@ -45,7 +45,7 @@ export function GameBoard({ view, disabled, send, startButton }: { view: PlayerV
           </div>
         </section>
 
-        <section className="panel phase-panel" aria-labelledby="phase-name">
+        <section className="panel phase-panel ny-game-card" aria-labelledby="phase-name">
           <p className="eyebrow">Раунд {game.round}</p>
           <h2 id="phase-name">{phaseNames[phase]}</h2>
           {revealing && (
@@ -85,7 +85,7 @@ export function GameBoard({ view, disabled, send, startButton }: { view: PlayerV
       {phase === "finished" ? <Results view={view} game={game} /> : (
         <>
           {me?.participates && (
-            <section className="panel character-section" aria-labelledby="self-title">
+            <section className="panel character-section ny-game-card" aria-labelledby="self-title">
               <div className="section-heading">
                 <h2 id="self-title">Ваш персонаж</h2>
                 {me.progress && <span className="count">Раскрыто {me.progress.revealed} / {me.progress.required}</span>}
@@ -107,31 +107,84 @@ export function GameBoard({ view, disabled, send, startButton }: { view: PlayerV
               )}
             </section>
           )}
-          {others.length > 0 && (
-            <section aria-labelledby="other-title" className="stack">
-              <h2 id="other-title">{me?.participates ? "Остальные игроки" : "Игроки"}</h2>
-              <div className="character-grid">
-                {others.map((player) => <PlayerCard key={player.id} player={player} />)}
-              </div>
-            </section>
-          )}
+          <PlayerTable view={view} players={participants} seats={game.seats} />
         </>
       )}
 
-      {game.actions.length > 0 && (
-        <section className="panel form-panel" aria-labelledby="log-title">
+      <section className="panel form-panel ny-game-card ny-game-log" aria-labelledby="log-title">
+        <div className="section-heading">
           <h2 id="log-title">Журнал действий</h2>
+          <span className="count">Событий {game.actions.length}</span>
+        </div>
+        {game.actions.length > 0 ? (
           <ul className="log-list">
             {[...game.actions].reverse().map((entry, index) => (
               <li key={`${entry.actionId}-${entry.playerId}-${index}`}>
-                <strong>{playerName(entry.playerId)}</strong> · {entry.title}
-                {entry.targetId && ` → ${playerName(entry.targetId)}`}
+                <span className="ny-log-kind">Карта</span>
+                <span>
+                  <strong>{playerName(entry.playerId)}</strong> · {entry.title}
+                  {entry.targetId && ` → ${playerName(entry.targetId)}`}
+                </span>
               </li>
             ))}
           </ul>
-        </section>
-      )}
-    </>
+        ) : <p className="muted">Сыгранные карты действий появятся здесь.</p>}
+      </section>
+    </div>
+  );
+}
+
+function PlayerTable({ view, players, seats }: { view: PlayerView; players: PublicPlayer[]; seats: number }) {
+  const ownCards = new Map(view.self.cards.map((card) => [card.kind, card]));
+
+  return (
+    <section className="panel ny-game-card ny-player-table-card" aria-labelledby="players-title">
+      <div className="section-heading">
+        <h2 id="players-title">Все игроки</h2>
+        <span className="count">Мест {seats} · Игроков {players.length}</span>
+      </div>
+      <div className="ny-player-table-wrap" tabIndex={0} role="region" aria-label="Характеристики всех игроков">
+        <table className="ny-player-table">
+          <thead>
+            <tr>
+              <th scope="col">Игрок</th>
+              {cardKinds.map((kind) => <th scope="col" key={kind}>{cardLabels[kind]}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {players.map((player) => {
+              const isSelf = player.id === view.self.id;
+              const publicCards = new Map(player.cards.map((card) => [card.kind, card]));
+              const status = [
+                player.id === view.hostId ? "Ведущий" : undefined,
+                player.isBot ? "Бот" : player.connected ? "В сети" : "Не в сети",
+                !player.alive ? "Выбыл" : undefined,
+              ].filter(Boolean).join(" · ");
+              return (
+                <tr className={isSelf ? "ny-player-self" : undefined} key={player.id}>
+                  <th scope="row">
+                    <span className="ny-player-name">{isSelf ? "Вы" : player.nickname}</span>
+                    <span className="ny-player-meta">{status}</span>
+                  </th>
+                  {cardKinds.map((kind) => {
+                    const card = isSelf ? ownCards.get(kind) : publicCards.get(kind);
+                    const hiddenOwnCard = isSelf && card && !card.revealed;
+                    return (
+                      <td key={kind}>
+                        {card?.value
+                          ? <span className={hiddenOwnCard ? "ny-private-value" : undefined}>{card.value}</span>
+                          : card ? <span className="ny-hidden-card">Скрыто</span> : null}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {view.self.cards.length > 0 && <p className="muted hint">Приглушённым курсивом показаны ваши нераскрытые карты. Их видите только вы.</p>}
+    </section>
   );
 }
 
