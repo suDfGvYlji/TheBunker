@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
-import type { ClientToServerEvents, PlayerView, Reply, ServerToClientEvents, Session } from "@bunker/shared";
+import { cardKinds, type ClientToServerEvents, type PlayerView, type Reply, type ServerToClientEvents, type Session } from "@bunker/shared";
 import pino from "pino";
 import { io, type Socket } from "socket.io-client";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -102,7 +102,7 @@ it("рассылает персональные состояния, восста
   const hostView = await hostUpdate;
   const guestView = await guestUpdate;
   expect(hostView.phase).toBe("reveal-round");
-  expect(hostView.self.cards).toHaveLength(7);
+  expect(hostView.self.cards.map((card) => card.kind)).toEqual(cardKinds);
   expect(guestView.players.find((player) => player.id === hostId)?.cards).toEqual(
     hostView.self.cards.map(({ kind }) => ({ kind, revealed: false })),
   );
