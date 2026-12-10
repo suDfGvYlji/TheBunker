@@ -12,7 +12,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <Link className="header-link" href="/#rules">Правила игры</Link>
       </header>
       <main className="site-main">{children}</main>
-      <footer className="site-footer">Разработчики: dd4rky &amp; spe1l</footer>
     </NewYearFrame>
   );
 }
