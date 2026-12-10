@@ -968,7 +968,7 @@ input[aria-invalid="true"] {
 }
 
 .ny-decor-snow {
-  transition: --ny-snow-drift 0.45s ease-out;
+  transition: --ny-snow-drift 0.2s ease-out;
 }
 
 .ny-hills {
@@ -1012,8 +1012,7 @@ input[aria-invalid="true"] {
 
 @keyframes ny-snow-fall {
   0% {
-    transform: translate(0, -160px);
-    opacity: 0;
+    transform: translate3d(0, -40px, 0);
   }
 
   8%,
@@ -1022,8 +1021,7 @@ input[aria-invalid="true"] {
   }
 
   100% {
-    transform: translate(var(--ny-snow-drift, 0px), 1520px);
-    opacity: 0;
+    transform: translate3d(calc(var(--ny-snow-drift, 0px) * var(--sway, 1)), 1640px, 0);
   }
 }
 
