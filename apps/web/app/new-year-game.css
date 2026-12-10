@@ -29,6 +29,10 @@
   line-height: 1.2;
 }
 
+.ny .ny-game-card.scenario > h2 {
+  white-space: pre-wrap;
+}
+
 .ny .ny-game-card .eyebrow {
   color: var(--accent);
   font-size: 0.8rem;

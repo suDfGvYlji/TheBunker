@@ -1,9 +1,9 @@
 "use client";
 
-import { minimumPlayers, themes, type Command, type PlayerView, type PublicPlayer, type ThemeId } from "@bunker/shared";
+import { maxCustomScenarioLength, minimumPlayers, type Command, type PlayerView, type PublicPlayer } from "@bunker/shared";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useGame } from "../lib/use-game";
-import { themeNames } from "../lib/themes";
+import { normalizeCustomScenario, validateCustomScenario } from "../lib/custom-scenario";
 import { GameBoard } from "./game-board";
 import { Shell } from "./shell";
 
@@ -20,7 +20,7 @@ export function RoomScreen({ code }: { code: string }) {
   }
 
   return (
-    <Shell theme={view?.settings.theme}>
+    <Shell>
       {offline && (
         <div className="notice" role="status">
           <span>{status === "offline" ? "Связь с игровым сервером прервана." : "Комната открыта в другом сеансе."}</span>
@@ -62,6 +62,7 @@ function RoomBody({ view, send, preview, disabled }: { view: PlayerView; send: S
   const canStart = participants.filter((player) => player.connected).length >= required;
   const canManageBots = view.settings.debugMode && isHost && inLobby;
   const canPreview = view.settings.debugMode && (isHost || view.preview !== undefined);
+  const canEditScenario = isHost && (inLobby || view.phase === "finished") && view.customScenario !== undefined;
   const startHint = view.settings.debugMode
     ? "Нужен хотя бы один подключённый игрок с персонажем."
     : `Нужно не менее ${required} подключённых игроков.`;
@@ -85,6 +86,14 @@ function RoomBody({ view, send, preview, disabled }: { view: PlayerView; send: S
       </header>
       {!view.preview && <GameOwnership disabled={disabled} send={send} view={view} self={self} />}
       {canPreview && <PlayerPerspective view={view} select={preview} disabled={disabled} />}
+      {canEditScenario && (
+        <CustomScenarioEditor
+          key={`${view.code}-${inLobby ? "lobby" : "finished"}`}
+          scenario={view.customScenario ?? ""}
+          disabled={disabled}
+          send={send}
+        />
+      )}
       {inLobby ? (
         <div className="lobby-grid">
           <section className="panel roster" aria-labelledby="players-title">
@@ -114,7 +123,6 @@ function RoomBody({ view, send, preview, disabled }: { view: PlayerView; send: S
             <dl className="room-settings">
               <div><dt>Мест в бункере</dt><dd>{view.settings.bunkerSeats ?? "Половина игроков"}</dd></div>
               <div><dt>Карт за раунд</dt><dd>{view.settings.revealsPerRound}</dd></div>
-              <div><dt>Тема</dt><dd>{themeNames[view.settings.theme]}</dd></div>
               {view.settings.debugMode && <div><dt>Режим отладки</dt><dd>Включён</dd></div>}
             </dl>
             {startButton ?? <p className="muted">Ведущий начнёт игру, когда все соберутся.</p>}
@@ -124,6 +132,51 @@ function RoomBody({ view, send, preview, disabled }: { view: PlayerView; send: S
         <GameBoard key={view.self.id} view={view} disabled={disabled || view.preview === "bot"} send={send} startButton={startButton} />
       )}
     </div>
+  );
+}
+
+function CustomScenarioEditor({ scenario, disabled, send }: { scenario: string; disabled: boolean; send: Send }) {
+  const [value, setValue] = useState(scenario);
+  const savedValue = scenario;
+  const validationError = validateCustomScenario(value);
+  const normalizedValue = normalizeCustomScenario(value);
+  const changed = normalizedValue !== savedValue;
+
+  function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (validationError || !changed) return;
+    send({ type: "set-custom-scenario", customScenario: normalizedValue });
+  }
+
+  return (
+    <form className="panel form-panel custom-scenario" onSubmit={save}>
+      <div className="section-heading">
+        <div>
+          <p className="eyebrow">Настройки ведущего</p>
+          <h2>Сценарий апокалипсиса</h2>
+        </div>
+      </div>
+      <label className="field">
+        Свой сценарий
+        <textarea
+          value={value}
+          rows={6}
+          disabled={disabled}
+          aria-invalid={Boolean(validationError)}
+          aria-describedby="room-custom-scenario-hint"
+          placeholder="Оставьте поле пустым, чтобы использовать встроенный сценарий."
+          onChange={(event) => setValue(event.target.value)}
+        />
+      </label>
+      <p className={validationError ? "error hint" : "muted hint"} id="room-custom-scenario-hint" role={validationError ? "alert" : undefined}>
+        {validationError || (changed
+          ? "Есть несохранённые изменения. Сохраните их перед запуском, чтобы игра использовала новый сценарий."
+          : `Сохранено. До ${maxCustomScenarioLength} символов; переносы строк сохранятся. Пустое поле включает встроенный сценарий.`)}
+      </p>
+      <button className="button secondary small" type="submit" disabled={disabled || Boolean(validationError) || !changed}>
+        Сохранить сценарий
+      </button>
+    </form>
   );
 }
 
@@ -205,16 +258,6 @@ function GameOwnership({ view, self, disabled, send }: { view: PlayerView; self?
     return (
       <div className="management">
         <span className="muted">Вы ведущий</span>
-        <label className="inline-field">
-          Тема комнаты
-          <select
-            value={view.settings.theme}
-            disabled={disabled}
-            onChange={(event) => send({ type: "theme", theme: event.target.value as ThemeId })}
-          >
-            {themes.map((id) => <option value={id} key={id}>{themeNames[id]}</option>)}
-          </select>
-        </label>
       </div>
     );
   }

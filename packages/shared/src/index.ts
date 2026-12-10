@@ -1,9 +1,5 @@
 import { z } from "zod";
 
-export const defaultTheme = "new-year";
-export const themes = [defaultTheme, "wasteland", "minimal", "terminal", "light"] as const;
-export type ThemeId = (typeof themes)[number];
-
 export const cardLabels = {
   profession: "Профессия",
   bio: "Пол и возраст",
@@ -41,6 +37,11 @@ export type Bunker = z.infer<typeof bunkerSchema>;
 
 export const minPlayers = 4;
 export const maxPlayersLimit = 64;
+export const maxCustomScenarioLength = 400;
+
+export const customScenarioSchema = z.string()
+  .transform((value) => value.replace(/\r\n?/g, "\n"))
+  .pipe(z.string().trim().max(maxCustomScenarioLength).regex(/^(?:[^\p{Cc}]|\n)*$/u));
 
 export function minimumPlayers(debugMode: boolean): number {
   return debugMode ? 1 : minPlayers;
@@ -55,11 +56,11 @@ export const createRoomSchema = z.strictObject({
   debugMode: z.boolean().default(false),
   maxPlayers: z.number().int().min(minPlayers).max(maxPlayersLimit).default(16),
   bunkerSeats: z.number().int().min(1).max(maxPlayersLimit - 1).optional(),
-  theme: z.enum(themes).default(defaultTheme),
   revealsPerRound: z.number().int().min(1).max(cardKinds.length).default(1),
+  customScenario: customScenarioSchema.optional(),
 }).refine((value) => value.bunkerSeats === undefined || value.bunkerSeats < value.maxPlayers);
 export type CreateRoomInput = z.input<typeof createRoomSchema>;
-export type RoomSettings = Omit<z.output<typeof createRoomSchema>, "nickname">;
+export type RoomSettings = Omit<z.output<typeof createRoomSchema>, "nickname" | "customScenario">;
 
 export type Phase = "lobby" | "reveal-round" | "voting" | "revote" | "elimination" | "finished";
 export type Peek = { playerId: string; card: Card };
@@ -103,6 +104,7 @@ export type Room = {
   settings: RoomSettings;
   hostId: string;
   players: Map<string, Player>;
+  customScenario?: string;
   game?: GameState;
   lastActivity: number;
   hostAbsentSince?: number;
@@ -125,6 +127,7 @@ export type PlayerView = {
   hostId: string;
   hostTransferAt?: number;
   settings: RoomSettings;
+  customScenario?: string;
   phase: Phase;
   players: PublicPlayer[];
   self: { id: string; cards: Card[]; action?: ActionCard; peeked?: Peek; vote?: string };
@@ -152,7 +155,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("start") }),
   z.strictObject({ type: z.literal("add-bot") }),
   z.strictObject({ type: z.literal("remove-bot"), targetId: playerId }),
-  z.strictObject({ type: z.literal("theme"), theme: z.enum(themes) }),
+  z.strictObject({ type: z.literal("set-custom-scenario"), customScenario: customScenarioSchema }),
   z.strictObject({ type: z.literal("claim-host") }),
   z.strictObject({ type: z.literal("reveal"), kind: z.enum(cardKinds), round: z.number().int().positive() }),
   z.strictObject({ type: z.literal("finish-solo"), ballotId: z.number().int().nonnegative() }),

@@ -1,16 +1,15 @@
 "use client";
 
-import { cardKinds, createRoomSchema, defaultTheme, maxPlayersLimit, minPlayers, themes, type Reply, type Session, type ThemeId } from "@bunker/shared";
+import { cardKinds, createRoomSchema, maxCustomScenarioLength, maxPlayersLimit, minPlayers, type Reply, type Session } from "@bunker/shared";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { saveSession, serverUrl } from "../lib/session";
-import { themeNames } from "../lib/themes";
+import { normalizeCustomScenario, validateCustomScenario } from "../lib/custom-scenario";
 import { Shell } from "./shell";
 
 export function CreateRoom() {
   const router = useRouter();
   const submitting = useRef(false);
-  const [theme, setTheme] = useState<ThemeId>(defaultTheme);
   const [maxPlayers, setMaxPlayers] = useState("16");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -20,6 +19,13 @@ export function CreateRoom() {
     if (submitting.current) return;
     const fields = new FormData(event.currentTarget);
     const seats = fields.get("seats");
+    const customScenarioText = fields.get("customScenario");
+    const customScenario = typeof customScenarioText === "string" ? normalizeCustomScenario(customScenarioText) : "";
+    const scenarioError = typeof customScenarioText === "string" ? validateCustomScenario(customScenarioText) : "";
+    if (scenarioError) {
+      setError(scenarioError);
+      return;
+    }
     const parsed = createRoomSchema.safeParse({
       nickname: fields.get("nickname"),
       hostPlays: fields.get("hostPlays") === "on",
@@ -27,7 +33,7 @@ export function CreateRoom() {
       maxPlayers: Number(fields.get("maxPlayers")),
       bunkerSeats: seats ? Number(seats) : undefined,
       revealsPerRound: Number(fields.get("revealsPerRound")),
-      theme,
+      customScenario,
     });
 
     if (!parsed.success) {
@@ -62,7 +68,7 @@ export function CreateRoom() {
   }
 
   return (
-    <Shell theme={theme}>
+    <Shell>
       <div className="narrow">
         <h1 className="page-title">Создать комнату</h1>
         <p className="lead">После создания отправьте друзьям код или ссылку на комнату.</p>
@@ -96,11 +102,17 @@ export function CreateRoom() {
             <input name="revealsPerRound" type="number" min={1} max={cardKinds.length} defaultValue={1} required />
           </label>
           <label className="field">
-            Тема комнаты
-            <select value={theme} onChange={(event) => setTheme(event.target.value as ThemeId)}>
-              {themes.map((id) => <option value={id} key={id}>{themeNames[id]}</option>)}
-            </select>
+            Свой сценарий апокалипсиса
+            <textarea
+              name="customScenario"
+              rows={6}
+              aria-describedby="custom-scenario-hint"
+              placeholder={"Солнечная вспышка уничтожила энергосети.\nСвязь и транспорт перестали работать…"}
+            />
           </label>
+          <p className="muted hint" id="custom-scenario-hint">
+            Необязательно. До {maxCustomScenarioLength} символов; переносы строк сохранятся. Пустое поле включает встроенный сценарий.
+          </p>
           {error && <p className="error" role="alert">{error}</p>}
           <button type="submit" className="button primary" disabled={busy}>
             {busy ? "Создаём комнату…" : "Создать комнату"}

@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { defaultTheme, type ThemeId } from "@bunker/shared";
 import { NewYearFrame } from "./new-year-frame";
 
-export function Shell({ children, theme = defaultTheme }: { children: React.ReactNode; theme?: ThemeId }) {
+export function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <NewYearFrame theme={theme}>
+    <NewYearFrame innerPage>
       <header className="site-header">
         <Link className="brand" href="/">
           <span className="brand-mark" aria-hidden="true">✳</span>
