@@ -4,6 +4,7 @@ RUN npm install --global pnpm@10.11.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig*.json ./
 COPY packages/shared ./packages/shared
 COPY apps/web ./apps/web
+COPY data/actions.json ./data/actions.json
 RUN pnpm --filter @bunker/web... install --frozen-lockfile
 
 ARG GAME_SERVER_URL=http://game-server:4000

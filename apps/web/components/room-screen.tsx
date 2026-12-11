@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useGame } from "../lib/use-game";
 import { normalizeCustomScenario, validateCustomScenario } from "../lib/custom-scenario";
 import { GameBoard } from "./game-board";
+import { RulesReminder } from "./rules-reminder";
 import { Shell } from "./shell";
 
 export function RoomScreen({ code }: { code: string }) {
@@ -26,7 +27,7 @@ export function RoomScreen({ code }: { code: string }) {
   }
 
   return (
-    <Shell>
+    <Shell rulesControl={<RulesReminder />}>
       {offline && (
         <div className="notice" role="status">
           <span>{status === "offline" ? "Связь с игровым сервером прервана." : "Комната открыта в другом сеансе."}</span>

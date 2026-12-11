@@ -1,0 +1,322 @@
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.rules-guide) {
+    scroll-behavior: smooth;
+  }
+}
+
+.shell .ny-canvas:has(.rules-guide) {
+  overflow: clip;
+}
+
+.ny-canvas:has(.rules-guide) > .ny-decor {
+  height: min(950px, 85dvh);
+  opacity: 0.75;
+}
+
+.ny-canvas:has(.rules-guide) > .ny-decor-snow {
+  opacity: 0.55;
+}
+
+.rules-guide {
+  display: grid;
+  gap: clamp(24px, 5vw, 48px);
+}
+
+.rules-intro {
+  display: grid;
+  gap: 12px;
+  scroll-margin-block: 24px;
+}
+
+.rules-intro .page-title {
+  margin: 0;
+  font-size: clamp(2.65rem, 7.5vw, 5rem);
+}
+
+.rules-layout {
+  display: grid;
+  align-items: start;
+  gap: clamp(24px, 4vw, 44px);
+  grid-template-columns: minmax(205px, 1fr) minmax(0, 3fr);
+}
+
+.rules-toc {
+  position: sticky;
+  top: 24px;
+}
+
+.rules-toc-desktop {
+  max-height: calc(100dvh - 48px);
+  padding: 18px 14px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.rules-toc-desktop > p,
+.rules-toc-mobile > summary {
+  padding-inline: 8px;
+  font-weight: 750;
+}
+
+.rules-toc-list {
+  display: grid;
+  gap: 2px;
+  margin-top: 10px;
+}
+
+.rules-toc-list a {
+  display: block;
+  padding: 7px 8px;
+  border-inline-start: 2px solid transparent;
+  border-radius: 0 7px 7px 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.rules-toc-list a:hover,
+.rules-toc-list a[aria-current="location"] {
+  background: var(--raised);
+  color: var(--accent);
+}
+
+.rules-toc-list a[aria-current="location"] {
+  border-inline-start-color: var(--accent);
+}
+
+.rules-toc-mobile {
+  display: none;
+}
+
+.rules-chapters {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.ny .rules-chapter {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  scroll-margin-block-start: 24px;
+}
+
+.rules-chapter > p,
+.rules-prose-list,
+.rules-example p,
+.rules-round p,
+.rules-faq p,
+.rules-action-facts dd,
+.rules-action-list article > p {
+  color: var(--muted);
+  line-height: 1.65;
+}
+
+.rules-prose-list {
+  display: grid;
+  gap: 8px;
+  padding-inline-start: 1.25em;
+  list-style: disc;
+}
+
+.rules-prose-list li::marker,
+.rules-guide summary::marker {
+  color: var(--accent);
+}
+
+.rules-example {
+  display: grid;
+  gap: 14px;
+  margin-top: 4px;
+  padding: clamp(14px, 3vw, 22px);
+  border: 1px solid var(--control-line);
+  border-radius: calc(var(--radius) * 0.75);
+  background: var(--raised);
+}
+
+.rules-example figcaption p {
+  margin-top: 6px;
+}
+
+.rules-seat-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 38px));
+  gap: clamp(3px, 1vw, 8px);
+}
+
+.rules-seat-row span {
+  display: grid;
+  min-height: 32px;
+  place-items: center;
+  border: 1px solid var(--control-line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--muted);
+  font-weight: 750;
+}
+
+.rules-seat-row [data-seat="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.ny .rules-chapter .rules-traits .stat-card {
+  min-height: 0;
+  grid-template-rows: auto auto 1fr;
+}
+
+.rules-traits dt,
+.rules-reveal-cards dt {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.ny .rules-chapter .rules-traits .rules-trait-purpose {
+  font-size: 0.94rem;
+}
+
+.ny .rules-chapter .rules-traits dd.hint {
+  align-self: end;
+  font-size: 0.87rem;
+  font-weight: 500;
+}
+
+.ny .rules-chapter .rules-reveal-cards .stat-card {
+  min-height: 100px;
+  background: var(--surface);
+}
+
+.ny .rules-chapter .rules-reveal-cards .stat-card.revealed {
+  border-color: var(--accent);
+}
+
+.rules-action-list,
+.rules-action-facts {
+  display: grid;
+  gap: 12px;
+}
+
+.rules-action-facts > div {
+  display: grid;
+  gap: 3px 14px;
+  grid-template-columns: 105px minmax(0, 1fr);
+}
+
+.rules-action-facts dt {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.rules-action-names {
+  border-top: 1px solid var(--line);
+}
+
+.rules-action-names ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rules-action-names li {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.rules-round {
+  display: grid;
+  counter-reset: rules-step;
+}
+
+.rules-round li {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 12px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
+  counter-increment: rules-step;
+}
+
+.rules-round li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.rules-round li::before {
+  content: counter(rules-step);
+  display: grid;
+  height: 34px;
+  place-items: center;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  color: var(--accent);
+  font-family: var(--mono);
+}
+
+.rules-round h3 {
+  margin-bottom: 5px;
+}
+
+.rules-guide summary {
+  min-height: 44px;
+  padding-block: 10px;
+  cursor: pointer;
+}
+
+.rules-guide summary:focus-visible,
+.rules-chapter:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.rules-faq details {
+  border-top: 1px solid var(--line);
+}
+
+.rules-faq details p {
+  padding-bottom: 14px;
+}
+
+.rules-faq summary {
+  font-weight: 700;
+}
+
+.rules-back {
+  justify-self: start;
+}
+
+@media (max-width: 900px) {
+  .rules-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rules-toc {
+    position: static;
+  }
+
+  .rules-toc-desktop {
+    display: none;
+  }
+
+  .rules-toc-mobile {
+    display: block;
+    padding: 5px 14px;
+  }
+
+  .rules-toc-list {
+    margin: 0 0 8px;
+  }
+
+  .rules-toc-list a {
+    padding-block: 10px;
+  }
+}
+
+@media (max-width: 480px) {
+  .rules-action-facts > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

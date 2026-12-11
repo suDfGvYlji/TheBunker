@@ -1,7 +1,8 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { NewYearFrame } from "./new-year-frame";
 
-export function Shell({ children }: { children: React.ReactNode }) {
+export function Shell({ children, rulesControl }: { children: ReactNode; rulesControl?: ReactNode }) {
   return (
     <NewYearFrame innerPage>
       <header className="site-header">
@@ -9,7 +10,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <span className="brand-mark" aria-hidden="true">✳</span>
           Бункер
         </Link>
-        <Link className="header-link" href="/#rules">Правила игры</Link>
+        {rulesControl ?? (
+          <Link className="header-link" href="/rules" target="_blank" rel="noreferrer">
+            Правила игры
+          </Link>
+        )}
       </header>
       <main className="site-main">{children}</main>
     </NewYearFrame>
