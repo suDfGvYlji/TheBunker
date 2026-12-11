@@ -3,7 +3,7 @@
 import { cardKinds, createRoomSchema, maxCustomScenarioLength, maxPlayersLimit, minPlayers, type Reply, type Session } from "@bunker/shared";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
-import { saveSession, serverUrl } from "../lib/session";
+import { saveSession } from "../lib/session";
 import { normalizeCustomScenario, validateCustomScenario } from "../lib/custom-scenario";
 import { Shell } from "./shell";
 
@@ -46,7 +46,7 @@ export function CreateRoom() {
     setError("");
 
     try {
-      const response = await fetch(`${serverUrl}/rooms`, {
+      const response = await fetch(`${window.location.origin}/api/rooms`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(parsed.data),

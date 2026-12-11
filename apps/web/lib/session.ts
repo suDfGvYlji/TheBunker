@@ -33,5 +33,3 @@ export function forgetSession(code: string) {
     // The browser may have disabled storage.
   }
 }
-
-export const serverUrl = (process.env.NEXT_PUBLIC_GAME_SERVER_URL || "http://localhost:4000").replace(/\/+$/, "");

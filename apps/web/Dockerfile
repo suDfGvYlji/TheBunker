@@ -6,8 +6,8 @@ COPY packages/shared ./packages/shared
 COPY apps/web ./apps/web
 RUN pnpm --filter @bunker/web... install --frozen-lockfile
 
-ARG NEXT_PUBLIC_GAME_SERVER_URL=http://localhost:4000
-ENV NEXT_PUBLIC_GAME_SERVER_URL=$NEXT_PUBLIC_GAME_SERVER_URL NEXT_TELEMETRY_DISABLED=1
+ARG GAME_SERVER_URL=http://game-server:4000
+ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm --filter @bunker/web build
 
 ENV NODE_ENV=production PORT=3000

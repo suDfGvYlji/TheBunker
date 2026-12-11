@@ -1,4 +1,4 @@
-import http from "node:http";
+import http, { type IncomingHttpHeaders } from "node:http";
 import {
   commandSchema,
   createRoomSchema,
@@ -63,12 +63,22 @@ function previewTarget(room: Room, player: Player, playerId: string | undefined)
 
 export function createGameServer(config: GameServerConfig, content: Content, logger: Logger, rooms = new Rooms()) {
   const origins = new Set(config.ALLOWED_ORIGINS);
-  const allowOrigin = (origin: string | undefined) => !origin || origins.has(origin);
+  const allowOrigin = (headers: IncomingHttpHeaders) => {
+    if (!headers.origin || origins.has(headers.origin)) return true;
+    // Next.js rewrites set this header to the Host requested by the browser.
+    const forwardedHost = headers["x-forwarded-host"];
+    if (typeof forwardedHost !== "string") return false;
+    const fetchSite = headers["sec-fetch-site"];
+    if (fetchSite !== undefined && fetchSite !== "same-origin") return false;
+    const protocol = headers["x-forwarded-proto"];
+    return (protocol !== "https" && headers.origin === `http://${forwardedHost}`)
+      || (protocol !== "http" && headers.origin === `https://${forwardedHost}`);
+  };
   const app = express();
   const server = http.createServer(app);
   const io = new Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>(server, {
     cors: { origin: config.ALLOWED_ORIGINS, methods: ["GET", "POST"] },
-    allowRequest: (request, callback) => callback(null, allowOrigin(request.headers.origin)),
+    allowRequest: (request, callback) => callback(null, allowOrigin(request.headers)),
     maxHttpBufferSize: 8 * 1024,
   });
 
@@ -78,7 +88,7 @@ export function createGameServer(config: GameServerConfig, content: Content, log
 
   app.disable("x-powered-by");
   app.use((req, res, next) => {
-    if (!allowOrigin(req.headers.origin)) {
+    if (!allowOrigin(req.headers)) {
       res.status(403).json({ ok: false, error: "Этот адрес сайта не разрешён." });
       return;
     }

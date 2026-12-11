@@ -3,7 +3,7 @@
 import type { ClientToServerEvents, Command, PlayerView, Reply, ServerToClientEvents } from "@bunker/shared";
 import { useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
-import { forgetSession, readSession, saveSession, serverUrl } from "./session";
+import { forgetSession, readSession, saveSession } from "./session";
 
 type GameSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 type Status = "connecting" | "resuming" | "ready" | "offline" | "replaced";
@@ -16,7 +16,11 @@ export function useSocket(code: string, receive: (view: PlayerView | undefined) 
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const socket: GameSocket = io(serverUrl, { autoConnect: false });
+    const socket: GameSocket = io(window.location.origin, {
+      autoConnect: false,
+      path: "/api/socket.io",
+      addTrailingSlash: false,
+    });
     socketRef.current = socket;
     let active = true;
     let replaced = false;

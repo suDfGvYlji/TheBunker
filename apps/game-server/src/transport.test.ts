@@ -13,9 +13,10 @@ type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 const clients: Client[] = [];
 let service: ReturnType<typeof createGameServer>;
 let address: string;
+const allowedOrigin = "https://web.example.org";
 
 beforeAll(async () => {
-  service = createGameServer(loadConfig({}), loadContent(), pino({ enabled: false }));
+  service = createGameServer(loadConfig({ ALLOWED_ORIGINS: allowedOrigin }), loadContent(), pino({ enabled: false }));
   service.server.listen(0, "127.0.0.1");
   await once(service.server, "listening");
   address = `http://127.0.0.1:${(service.server.address() as AddressInfo).port}`;
@@ -57,11 +58,36 @@ it("принимает разрешённый origin и проверяет на�
 
   const invalid = await fetch(`${address}/rooms`, {
     method: "POST",
-    headers: { Origin: "http://localhost:3000", "Content-Type": "application/json" },
+    headers: { Origin: allowedOrigin, "Content-Type": "application/json" },
     body: JSON.stringify({ nickname: "Оператор", bunkerSeats: 16 }),
   });
   expect(invalid.status).toBe(400);
-  expect(invalid.headers.get("access-control-allow-origin")).toBe("http://localhost:3000");
+  expect(invalid.headers.get("access-control-allow-origin")).toBe(allowedOrigin);
+});
+
+it("принимает запросы с адреса веб-прокси и блокирует запросы с другого origin", async () => {
+  const headers = { "X-Forwarded-Host": "bunker.example.org:8443", "X-Forwarded-Proto": "https" };
+  const origin = "https://bunker.example.org:8443";
+  const health = (origin: string, fetchSite = "same-origin") => fetch(`${address}/health`, {
+    headers: { ...headers, Origin: origin, "Sec-Fetch-Site": fetchSite },
+  });
+  expect((await health(origin)).status).toBe(200);
+  expect((await health("http://bunker.example.org:8443")).status).toBe(403);
+  expect((await health("https://other.example.org")).status).toBe(403);
+  expect((await health(origin, "cross-site")).status).toBe(403);
+
+  const client: Client = io(address, {
+    transports: ["websocket"],
+    forceNew: true,
+    reconnection: false,
+    extraHeaders: { ...headers, Origin: origin },
+  });
+  clients.push(client);
+  await new Promise<void>((resolve, reject) => {
+    client.once("connect", resolve);
+    client.once("connect_error", reject);
+  });
+  client.disconnect();
 });
 
 it("рассылает персональные состояния, восстанавливает токен и отзывает старый сокет", async () => {
