@@ -1,6 +1,7 @@
 "use client";
 
 import { maxCustomScenarioLength, minimumPlayers, type Command, type PlayerView, type PublicPlayer } from "@bunker/shared";
+import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useGame } from "../lib/use-game";
 import { normalizeCustomScenario, validateCustomScenario } from "../lib/custom-scenario";
@@ -9,8 +10,13 @@ import { Shell } from "./shell";
 
 export function RoomScreen({ code }: { code: string }) {
   const { view, status, busy, error, reconnect, join, send, preview } = useGame(code);
-  const joining = status === "ready" && !view;
-  const waiting = status === "connecting" || status === "resuming";
+  const missing = status === "room-missing";
+  const notices: Partial<Record<typeof status, string>> = {
+    connecting: "Подключаемся к игровому серверу…",
+    checking: "Проверяем, существует ли комната…",
+    resuming: "Восстанавливаем ваш сеанс…",
+  };
+  const waiting = notices[status];
   const offline = status === "offline" || status === "replaced";
 
   function joinRoom(event: FormEvent<HTMLFormElement>) {
@@ -27,20 +33,27 @@ export function RoomScreen({ code }: { code: string }) {
           <button type="button" className="button secondary small" onClick={reconnect}>Подключиться</button>
         </div>
       )}
-      {waiting && <div className="notice" role="status">{status === "resuming" ? "Восстанавливаем ваш сеанс…" : "Подключаемся к игровому серверу…"}</div>}
-      {error && <p className="error error-banner" role="alert">{error}</p>}
+      {waiting && <div className="notice" role="status">{waiting}</div>}
+      {error && !missing && <p className="error error-banner" role="alert">{error}</p>}
+      {missing && (
+        <div className="narrow panel form-panel">
+          <h1 role="alert">{error}</h1>
+          <p className="muted">Проверьте ссылку или введите код на главной.</p>
+          <Link className="button secondary" href="/">На главную</Link>
+        </div>
+      )}
       {view ? (
         <RoomBody view={view} send={send} preview={preview} disabled={busy || status !== "ready"} />
-      ) : (
+      ) : status === "ready" && (
         <div className="narrow">
           <p className="eyebrow">Комната {code}</p>
           <h1 className="page-title">Войти в комнату</h1>
           <form className="panel form-panel" onSubmit={joinRoom}>
             <label className="field">
               Ваш ник
-              <input name="nickname" autoComplete="nickname" placeholder="Например, Сова" required maxLength={24} disabled={!joining || busy} />
+              <input name="nickname" autoComplete="nickname" placeholder="Например, Сова" required maxLength={24} disabled={busy} />
             </label>
-            <button type="submit" className="button primary" disabled={!joining || busy}>
+            <button type="submit" className="button primary" disabled={busy}>
               {busy ? "Входим…" : "Войти в комнату"}
             </button>
           </form>

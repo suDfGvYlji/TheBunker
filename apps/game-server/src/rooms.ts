@@ -1,5 +1,5 @@
 import { randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
-import type { createRoomSchema, joinSchema, Player, Room, Session } from "@bunker/shared";
+import type { createRoomSchema, joinSchema, Player, Reply, Room, Session } from "@bunker/shared";
 import type { z } from "zod";
 
 type CreateRoom = z.output<typeof createRoomSchema>;
@@ -35,7 +35,7 @@ export class MemoryRoomStore implements RoomStore {
 }
 
 export class RoomError extends Error {
-  constructor(message: string, readonly code?: "session-expired") {
+  constructor(message: string, readonly code?: Extract<Reply, { ok: false }>["code"]) {
     super(message);
   }
 }
@@ -59,6 +59,10 @@ export function getNicknameKey(nickname: string) {
 export class Rooms {
   constructor(readonly store: RoomStore = new MemoryRoomStore()) {}
 
+  exists(code: string) {
+    return this.store.get(code) !== undefined;
+  }
+
   create(input: CreateRoom, now: number): Session {
     const { nickname, customScenario, ...settings } = input;
     const host = createPlayer(nickname, settings.hostPlays, now);
@@ -81,7 +85,7 @@ export class Rooms {
 
   join({ code, nickname }: Join, now: number) {
     const room = this.store.get(code);
-    if (!room) throw new RoomError("Комната с таким кодом не найдена.");
+    if (!room) throw new RoomError("Комната с таким кодом не найдена.", "room-not-found");
     if (room.game && room.game.phase !== "finished") {
       throw new RoomError("Партия уже идёт. Войти можно после её завершения.");
     }
@@ -100,12 +104,13 @@ export class Rooms {
 
   resume({ code, token }: Session) {
     const room = this.store.get(code);
+    if (!room) throw new RoomError("Комната с таким кодом не найдена.", "room-not-found");
     const supplied = Buffer.from(token, "hex");
-    const player = room && [...room.players.values()].find((candidate) => {
+    const player = [...room.players.values()].find((candidate) => {
       const expected = Buffer.from(candidate.token, "hex");
       return !candidate.isBot && supplied.length === expected.length && timingSafeEqual(supplied, expected);
     });
-    if (!room || !player) {
+    if (!player) {
       throw new RoomError("Сессия истекла. Войдите в комнату заново.", "session-expired");
     }
     return { room, player };

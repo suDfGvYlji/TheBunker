@@ -176,7 +176,7 @@ export type Command = z.infer<typeof commandSchema>;
 
 export type Reply<T = undefined> =
   | { ok: true; data: T }
-  | { ok: false; error: string; code?: "session-expired" };
+  | { ok: false; error: string; code?: "session-expired" | "room-not-found" };
 
 export interface ClientToServerEvents {
   join: (input: z.input<typeof joinSchema>, ack: (reply: Reply<Session>) => void) => void;

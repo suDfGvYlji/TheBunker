@@ -1,12 +1,13 @@
 "use client";
 
 import type { ClientToServerEvents, Command, PlayerView, Reply, ServerToClientEvents } from "@bunker/shared";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
+import { checkRoom } from "./check-room";
 import { forgetSession, readSession, saveSession } from "./session";
 
 type GameSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
-type Status = "connecting" | "resuming" | "ready" | "offline" | "replaced";
+type Status = "connecting" | "checking" | "resuming" | "ready" | "offline" | "replaced" | "room-missing";
 
 export function useSocket(code: string, receive: (view: PlayerView | undefined) => void) {
   const socketRef = useRef<GameSocket | null>(null);
@@ -14,6 +15,13 @@ export function useSocket(code: string, receive: (view: PlayerView | undefined) 
   const [status, setStatus] = useState<Status>("connecting");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  const showMissingRoom = useCallback((message: string) => {
+    forgetSession(code);
+    receive(undefined);
+    setError(message);
+    setStatus("room-missing");
+  }, [code, receive]);
 
   useEffect(() => {
     const socket: GameSocket = io(window.location.origin, {
@@ -28,14 +36,21 @@ export function useSocket(code: string, receive: (view: PlayerView | undefined) 
     socket.on("connect", async () => {
       replaced = false;
       const session = readSession(code);
-      if (!session) {
-        setStatus("ready");
-        return;
-      }
-
-      setStatus("resuming");
+      setStatus(session ? "resuming" : "checking");
       const socketId = socket.id;
       try {
+        if (!session) {
+          const exists = await checkRoom(code);
+          if (!active || socket.id !== socketId || replaced) return;
+          if (exists) {
+            setError("");
+            setStatus("ready");
+          } else {
+            showMissingRoom("Комната с таким кодом не найдена.");
+          }
+          return;
+        }
+
         const reply = await socket.timeout(5000).emitWithAck("resume", session);
         if (!active || socket.id !== socketId || replaced) return;
         if (reply.ok) {
@@ -45,7 +60,9 @@ export function useSocket(code: string, receive: (view: PlayerView | undefined) 
           return;
         }
 
-        if (reply.code === "session-expired") {
+        if (reply.code === "room-not-found") {
+          showMissingRoom(reply.error);
+        } else if (reply.code === "session-expired") {
           forgetSession(code);
           receive(undefined);
           setError(reply.error);
@@ -56,7 +73,9 @@ export function useSocket(code: string, receive: (view: PlayerView | undefined) 
         }
       } catch {
         if (active && socket.id === socketId && !replaced) {
-          setError("Сервер не подтвердил восстановление связи. Попробуйте подключиться снова.");
+          setError(session
+            ? "Сервер не подтвердил восстановление связи. Попробуйте подключиться снова."
+            : "Не удалось проверить комнату. Попробуйте подключиться снова.");
           setStatus("offline");
         }
       }
@@ -83,10 +102,7 @@ export function useSocket(code: string, receive: (view: PlayerView | undefined) 
     });
 
     socket.on("room-closed", () => {
-      forgetSession(code);
-      receive(undefined);
-      setStatus("ready");
-      setError("Комната закрыта.");
+      showMissingRoom("Комната закрыта.");
     });
 
     socket.connect();
@@ -97,7 +113,7 @@ export function useSocket(code: string, receive: (view: PlayerView | undefined) 
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [code, receive]);
+  }, [code, receive, showMissingRoom]);
 
   function reconnect() {
     const socket = socketRef.current;
@@ -119,6 +135,8 @@ export function useSocket(code: string, receive: (view: PlayerView | undefined) 
       if (socketRef.current !== socket) return;
       if (reply.ok) {
         success?.(reply.data);
+      } else if (reply.code === "room-not-found") {
+        showMissingRoom(reply.error);
       } else {
         setError(reply.error);
         if (reply.code === "session-expired") {

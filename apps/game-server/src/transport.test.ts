@@ -6,17 +6,19 @@ import { io, type Socket } from "socket.io-client";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { loadConfig } from "./config";
 import { loadContent } from "./content";
+import { Rooms } from "./rooms";
 import { createGameServer } from "./transport";
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 
 const clients: Client[] = [];
+const rooms = new Rooms();
 let service: ReturnType<typeof createGameServer>;
 let address: string;
 const allowedOrigin = "https://web.example.org";
 
 beforeAll(async () => {
-  service = createGameServer(loadConfig({ ALLOWED_ORIGINS: allowedOrigin }), loadContent(), pino({ enabled: false }));
+  service = createGameServer(loadConfig({ ALLOWED_ORIGINS: allowedOrigin }), loadContent(), pino({ enabled: false }), rooms);
   service.server.listen(0, "127.0.0.1");
   await once(service.server, "listening");
   address = `http://127.0.0.1:${(service.server.address() as AddressInfo).port}`;
@@ -87,6 +89,36 @@ it("принимает запросы с адреса веб-прокси и б�
     client.once("connect", resolve);
     client.once("connect_error", reject);
   });
+  client.disconnect();
+});
+
+it("проверяет существование комнаты и сообщает, если та закрылась до входа", async () => {
+  const created = await fetch(`${address}/rooms`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ nickname: "Оператор" }),
+  });
+  const reply: Reply<Session> = await created.json();
+  if (!reply.ok) throw new Error(reply.error);
+  const session = reply.data;
+
+  const roomUrl = `${address}/rooms/${session.code.toLowerCase()}`;
+  const existing = await fetch(roomUrl);
+  expect(existing.status).toBe(204);
+  expect(existing.headers.get("cache-control")).toBe("no-store");
+  expect(await existing.text()).toBe("");
+  expect((await fetch(`${address}/rooms/123`)).status).toBe(400);
+
+  const client = await connect();
+  expect(await client.emitWithAck("resume", { ...session, token: "0".repeat(64) }))
+    .toMatchObject({ ok: false, code: "session-expired" });
+
+  rooms.store.delete(session.code);
+  expect((await fetch(roomUrl)).status).toBe(404);
+  expect(await client.emitWithAck("join", { code: session.code, nickname: "Гость" }))
+    .toMatchObject({ ok: false, code: "room-not-found" });
+  expect(await client.emitWithAck("resume", session))
+    .toMatchObject({ ok: false, code: "room-not-found" });
   client.disconnect();
 });
 

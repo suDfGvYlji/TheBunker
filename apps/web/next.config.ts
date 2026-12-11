@@ -9,6 +9,7 @@ const config: NextConfig = {
   async rewrites() {
     return [
       { source: "/api/rooms", destination: `${gameServerUrl}/rooms` },
+      { source: "/api/rooms/:code", destination: `${gameServerUrl}/rooms/:code` },
       { source: "/api/health", destination: `${gameServerUrl}/health` },
       { source: "/api/socket.io", destination: `${gameServerUrl}/socket.io/` },
     ];

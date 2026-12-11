@@ -4,6 +4,7 @@ import {
   createRoomSchema,
   joinSchema,
   previewSchema,
+  roomCodeSchema,
   sessionSchema,
   type ClientToServerEvents,
   type Player,
@@ -96,6 +97,15 @@ export function createGameServer(config: GameServerConfig, content: Content, log
   });
   app.use(cors({ origin: config.ALLOWED_ORIGINS, methods: ["GET", "POST", "OPTIONS"] }));
   app.get("/health", (_req, res) => res.json({ ok: true }));
+  app.get("/rooms/:code", (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const code = roomCodeSchema.safeParse(req.params.code);
+    if (!code.success) {
+      res.status(400).end();
+      return;
+    }
+    res.status(rooms.exists(code.data) ? 204 : 404).end();
+  });
   app.post("/rooms", (req, res, next) => {
     res.set("Cache-Control", "no-store");
     if (!creationLimit.allow(req.ip ?? req.socket.remoteAddress ?? "", Date.now())) {
