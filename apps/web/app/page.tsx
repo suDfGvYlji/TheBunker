@@ -16,7 +16,7 @@ export default function Home() {
 
       <main className="ny-main">
         <section className="ny-hero" aria-labelledby="ny-title">
-          <p className="ny-badge">Заперты в бункере</p>
+          <p className="ny-badge">Остаться в живых</p>
           <h1 id="ny-title" className="ny-title">
             Бункер<br />
             <span>Новогодняя ночь</span>
