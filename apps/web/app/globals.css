@@ -58,15 +58,10 @@
 }
 
 .brand-mark {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 46px;
   height: 46px;
-  background: var(--accent);
-  color: var(--accent-text);
-  border-radius: 12px;
-  font-size: 1.625rem;
-  line-height: 1;
+  flex: none;
 }
 
 .header-link {

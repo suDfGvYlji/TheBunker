@@ -7,7 +7,7 @@ export function Shell({ children, rulesControl }: { children: ReactNode; rulesCo
     <NewYearFrame innerPage>
       <header className="site-header">
         <Link className="brand" href="/">
-          <span className="brand-mark" aria-hidden="true">✳</span>
+          <img className="brand-mark" src="/icon_no_bg.svg" alt="" aria-hidden="true" width={46} height={46} />
           Бункер
         </Link>
         {rulesControl ?? (
