@@ -1,8 +1,8 @@
 import { randomInt } from "node:crypto";
-import { cardKinds, minimumPlayers, type Command, type GameState, type Player, type PlayerView, type Room } from "@bunker/shared";
+import { cardLabels, cardKinds, minimumPlayers, type Command, type GameState, type Player, type PlayerView, type Room } from "@bunker/shared";
 import { useAction } from "./actions";
 import type { Content } from "./content";
-import { createPlayer, getNicknameKey } from "./rooms";
+import { createPlayer, getNicknameKey, logEvent } from "./rooms";
 import { living, pick, recordReveal, requireRule, voting } from "./rules";
 
 export { RuleError } from "./rules";
@@ -53,6 +53,7 @@ function start(room: Room, content: Content): void {
     eliminated: [],
     actions: [],
   };
+  logEvent(room, "Старт", `Началась партия. Игроков — ${players.length}, мест — ${seats}. Карты розданы.`);
 }
 
 function eligibleVoters(room: Room, game: GameState): Player[] {
@@ -70,15 +71,17 @@ function leaders(game: GameState): string[] {
   return game.candidates.filter((id) => totals.get(id) === max);
 }
 
-function finishGame(game: GameState, survivors: Player[]): void {
+function finishGame(room: Room, game: GameState, survivors: Player[]): void {
+  logEvent(room, "Финал", `В бункере остались: ${survivors.map((player) => player.nickname).join(", ")}.`);
   game.phase = "finished";
   for (const player of survivors) {
     for (const card of player.cards) card.revealed = true;
   }
 }
 
-function concludeBallot(room: Room, game: GameState): void {
+function concludeBallot(room: Room, game: GameState, host?: Player): void {
   requireRule(Object.keys(game.votes).length > 0, "Дождитесь хотя бы одного голоса.");
+  logEvent(room, "Подсчёт", host ? `${host.nickname} завершил голосование.` : "Все голоса получены. Автоматический подсчёт.");
   const tied = leaders(game);
   game.doubleVotes = [];
   game.votes = {};
@@ -86,18 +89,20 @@ function concludeBallot(room: Room, game: GameState): void {
     game.phase = "revote";
     game.isRunoff = true;
     game.candidates = tied;
+    logEvent(room, "Ничья", `Переголосование между кандидатами: ${tied.map((id) => room.players.get(id)?.nickname).join(", ")}.`);
     game.ballotId++;
     return;
   }
   const eliminated = room.players.get(tied[0]);
   requireRule(eliminated, "Кандидат отсутствует.");
   eliminated.alive = false;
+  logEvent(room, "Итог", `${eliminated.nickname} выбывает. Все характеристики открыты.`);
   for (const card of eliminated.cards) card.revealed = true;
   game.eliminated.push(eliminated.id);
   game.immunity = [];
   game.candidates = [];
   const survivors = living(room);
-  if (survivors.length === game.seats) finishGame(game, survivors);
+  if (survivors.length === game.seats) finishGame(room, game, survivors);
   else game.phase = "elimination";
 }
 
@@ -113,6 +118,7 @@ function openVoting(room: Room, game: GameState): void {
 function nextRound(room: Room, game: GameState): void {
   game.phase = "reveal-round";
   game.round++;
+  logEvent(room, "Раунд", "Начался новый раунд раскрытия и обсуждения.");
   game.isRunoff = false;
   game.revealedThisRound = {};
   game.revealTargets = Object.fromEntries(living(room).map((player) => [
@@ -124,6 +130,10 @@ function nextRound(room: Room, game: GameState): void {
 function castVote(room: Room, game: GameState, player: Player, targetId: string): void {
   requireRule(targetId !== player.id, "Нельзя голосовать за себя.");
   requireRule(game.candidates.includes(targetId), "За этого игрока сейчас нельзя голосовать.");
+  const previous = game.votes[player.id];
+  if (previous !== targetId) {
+    logEvent(room, "Голос", previous ? "Один из участников изменил голос." : "Получен тайный голос.");
+  }
   game.votes[player.id] = targetId;
   if (eligibleVoters(room, game).every((voter) => !!game.votes[voter.id])) concludeBallot(room, game);
 }
@@ -138,6 +148,7 @@ function addBot(room: Room, now: number): void {
   const bot = createPlayer(`Бот ${number}`, true, now);
   bot.isBot = true;
   room.players.set(bot.id, bot);
+  logEvent(room, "Лобби", `Ведущий добавил бота «${bot.nickname}».`);
 }
 
 function advanceBots(room: Room): void {
@@ -150,6 +161,7 @@ function advanceBots(room: Room): void {
       for (const card of bot.cards.filter((card) => !card.revealed).slice(0, remaining)) {
         card.revealed = true;
         recordReveal(game, bot.id);
+        logEvent(room, "Раскрытие", `${bot.nickname} · ${cardLabels[card.kind]}: ${card.value}`);
       }
     }
     return;
@@ -192,6 +204,7 @@ function performCommand(
         addBot(room, now);
       } else {
         requireRule(room.players.get(command.targetId)?.isBot, "Такого бота нет в комнате.");
+        logEvent(room, "Лобби", `Ведущий удалил бота «${room.players.get(command.targetId)?.nickname}».`);
         room.players.delete(command.targetId);
       }
       return;
@@ -199,11 +212,13 @@ function performCommand(
       host();
       requireRule(!room.game || room.game.phase === "finished", "Сценарий можно менять до начала игры или после её завершения.");
       room.customScenario = command.customScenario || undefined;
+      logEvent(room, "Сценарий", room.customScenario ? "Ведущий задал свой сценарий." : "Ведущий выбрал случайный сценарий.");
       return;
     case "claim-host":
       requireRule(!player.isBot && player.participates && room.hostAbsentSince !== undefined &&
         now >= room.hostAbsentSince + hostGraceMs, "Ведущий ещё может вернуться.");
       room.hostId = player.id;
+      logEvent(room, "Ведущий", `${player.nickname} принял управление комнатой.`);
       delete room.hostAbsentSince;
       return;
   }
@@ -219,18 +234,20 @@ function performCommand(
       requireRule(card && !card.revealed, "Карта уже раскрыта.");
       card.revealed = true;
       recordReveal(game, player.id);
+      logEvent(room, "Раскрытие", `${player.nickname} · ${cardLabels[card.kind]}: ${card.value}`);
       return;
     }
     case "open-voting":
       host();
       requireRule(!game.solo && game.phase === "reveal-round" && game.ballotId === command.ballotId, "Сейчас нельзя начать голосование.");
       openVoting(room, game);
+      logEvent(room, "Выбор", game.isRunoff ? "Ведущий возобновил переголосование." : "Ведущий открыл тайное голосование.");
       return;
     case "finish-solo":
       host();
       requireRule(game.solo && game.phase === "reveal-round" && game.ballotId === command.ballotId,
         "Завершить без голосования можно только текущую одиночную отладочную партию.");
-      finishGame(game, living(room));
+      finishGame(room, game, living(room));
       return;
     case "vote": {
       requireRule(voting(game) && game.ballotId === command.ballotId && player.alive, "Голосование недоступно.");
@@ -240,7 +257,7 @@ function performCommand(
     case "close-voting":
       host();
       requireRule(voting(game) && game.ballotId === command.ballotId, "Голосование уже изменилось.");
-      concludeBallot(room, game);
+      concludeBallot(room, game, player);
       return;
     case "next-round":
       host();
@@ -256,6 +273,7 @@ export function playerView(room: Room, player: Player, hostGraceMs: number, prev
   const game = room.game;
   const isHost = !preview && player.id === room.hostId;
   return {
+    events: room.events.map((event) => ({ ...event })),
     code: room.code,
     preview,
     settings: { ...room.settings },

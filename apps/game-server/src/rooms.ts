@@ -56,6 +56,14 @@ export function getNicknameKey(nickname: string) {
   return nickname.normalize("NFKC").toLowerCase();
 }
 
+export function logEvent(room: Room, category: string, message: string) {
+  const events = room.events;
+  const id = (events.at(-1)?.id ?? 0) + 1;
+  events.push({ id, round: room.game?.round, category, message });
+  // Each room update sends the history to every connected player.
+  if (events.length > 200) events.shift();
+}
+
 export class Rooms {
   constructor(readonly store: RoomStore = new MemoryRoomStore()) {}
 
@@ -70,6 +78,7 @@ export class Rooms {
       const code = Array.from({ length: 5 }, () => codeAlphabet[randomInt(codeAlphabet.length)]).join("");
       if (this.store.get(code)) continue;
       this.store.save({
+        events: [{ id: 1, category: "Лобби", message: `Комната создана. Ведущий — ${nickname}.` }],
         code,
         hostId: host.id,
         players: new Map([[host.id, host]]),
@@ -118,6 +127,9 @@ export class Rooms {
 
   connect(room: Room, player: Player, socketId: string, now: number) {
     const previous = player.socketId;
+    if (previous !== socketId) {
+      logEvent(room, "Вход", `${player.nickname} подключается к комнате.`);
+    }
     player.socketId = socketId;
     delete player.disconnectedAt;
     if (room.hostId === player.id) delete room.hostAbsentSince;
@@ -127,6 +139,7 @@ export class Rooms {
 
   disconnect(room: Room, player: Player, socketId: string, now: number) {
     if (player.socketId !== socketId) return false;
+    logEvent(room, "Связь", `${player.nickname} отключился от комнаты.`);
     delete player.socketId;
     player.disconnectedAt = now;
     if (room.hostId === player.id) room.hostAbsentSince = now;

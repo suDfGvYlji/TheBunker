@@ -145,6 +145,24 @@ function RoomBody({ view, send, preview, disabled }: { view: PlayerView; send: S
       ) : (
         <GameBoard key={view.self.id} view={view} disabled={disabled || view.preview === "bot"} send={send} startButton={startButton} />
       )}
+      <section className="panel form-panel ny-game-card ny-game-log" aria-labelledby="log-title">
+        <div className="section-heading">
+          <h2 id="log-title">Журнал действий</h2>
+          <span className="count">Событий {view.events.at(-1)?.id ?? 0}</span>
+        </div>
+        {view.events[0]?.id > 1 && <p className="muted hint">Показаны последние {view.events.length} событий.</p>}
+        <ol className="log-list" tabIndex={0} aria-label="Сначала новые события">
+          {[...view.events].reverse().map((entry) => (
+            <li key={entry.id}>
+              <span className="ny-log-kind">{entry.category}</span>
+              <span>
+                {entry.round && <span className="muted">Раунд {entry.round} · </span>}
+                {entry.message}
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
     </div>
   );
 }

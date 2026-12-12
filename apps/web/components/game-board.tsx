@@ -111,25 +111,6 @@ export function GameBoard({ view, disabled, send, startButton }: { view: PlayerV
         </>
       )}
 
-      <section className="panel form-panel ny-game-card ny-game-log" aria-labelledby="log-title">
-        <div className="section-heading">
-          <h2 id="log-title">Журнал действий</h2>
-          <span className="count">Событий {game.actions.length}</span>
-        </div>
-        {game.actions.length > 0 ? (
-          <ul className="log-list">
-            {[...game.actions].reverse().map((entry, index) => (
-              <li key={`${entry.actionId}-${entry.playerId}-${index}`}>
-                <span className="ny-log-kind">Карта</span>
-                <span>
-                  <strong>{playerName(entry.playerId)}</strong> · {entry.title}
-                  {entry.targetId && ` → ${playerName(entry.targetId)}`}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : <p className="muted">Сыгранные карты действий появятся здесь.</p>}
-      </section>
     </div>
   );
 }

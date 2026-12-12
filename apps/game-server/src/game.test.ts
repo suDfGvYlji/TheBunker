@@ -19,7 +19,7 @@ function setup(seats = 2, hostPlays = true, { debugMode = false, participants = 
   }));
   const [host] = players;
   const room: Room = {
-    code: "ABCDE", settings, hostId: host.id,
+    events: [], code: "ABCDE", settings, hostId: host.id,
     players: new Map(players.map((player) => [player.id, player])),
     lastActivity: 0,
   };
@@ -36,6 +36,33 @@ function setup(seats = 2, hostPlays = true, { debugMode = false, participants = 
   };
   return { room, game, players, host, act, open, vote, close, use };
 }
+
+describe("Общий журнал", () => {
+  it("показывает раскрытия и итоги, сохраняя тайну голосования", () => {
+    const { room, players: [a, b, c], act, open, vote, close } = setup(3);
+    act(a, { type: "reveal", round: 1, kind: "profession" });
+    expect(room.events.at(-1)?.message).toContain(a.cards[0].value);
+    open();
+    const before = room.events.length;
+    expect(() => vote(a, a)).toThrow();
+    expect(room.events).toHaveLength(before);
+    vote(a, b);
+    vote(a, c);
+    const votes = playerView(room, b, 0).events.slice(before);
+    expect(votes.map((entry) => entry.message)).toEqual(["Получен тайный голос.", "Один из участников изменил голос."]);
+    close();
+    expect(room.events.slice(-3).map((entry) => entry.category)).toEqual(["Подсчёт", "Итог", "Финал"]);
+  });
+
+  it("отражает действия бота и ограничивает историю комнаты", () => {
+    const { room, players: [a, b, c], open, vote } = setup(2, true, { debugMode: true, bots: 1 });
+    expect(room.events.some((event) => event.category === "Раскрытие" && event.message.includes("Бот 1"))).toBe(true);
+    open();
+    for (let index = 0; index < 205; index++) vote(a, index % 2 ? b : c);
+    expect(room.events).toHaveLength(200);
+    expect(room.events.at(-1)!.id).toBeGreaterThan(200);
+  });
+});
 
 describe("Режим отладки", () => {
   it("сохраняет обычный порог старта и требует хотя бы одного игрока с персонажем в режиме отладки", () => {
@@ -276,6 +303,7 @@ describe("Карты и приватность", () => {
     expect(b.cards.every((card) => !card.revealed)).toBe(true);
     const other = playerView(room, c, 0);
     expect(other.self.peeked).toBeUndefined();
+    expect(other.events.at(-1)?.message).toBe(`${a.nickname} · Подсмотреть`);
     expect(other.game?.actions[0]).not.toHaveProperty("targetId");
     expect(other.game?.actions[0].actionId).toBe("peek");
   });

@@ -99,7 +99,15 @@ export type GameState = {
   actions: ActionLog[];
 };
 
+export type RoomEvent = {
+  id: number;
+  round?: number;
+  category: string;
+  message: string;
+};
+
 export type Room = {
+  events: RoomEvent[];
   code: string;
   settings: RoomSettings;
   hostId: string;
@@ -122,6 +130,7 @@ export type PublicPlayer = {
 };
 
 export type PlayerView = {
+  events: RoomEvent[];
   code: string;
   preview?: "self" | "bot";
   hostId: string;
