@@ -85,7 +85,7 @@ function ExtraGarland({ d, angle, origin, opacity, scale }: { d: string; angle: 
 export function NewYearDecor() {
   return (
     <>
-      <svg aria-hidden="true" className="ny-decor" viewBox="0 0 1280 1000" preserveAspectRatio="xMidYMin slice">
+      <svg aria-hidden="true" className="ny-decor ny-decor-garland ny-decor-garland-top" viewBox="0 0 1280 1000" preserveAspectRatio="xMidYMin slice">
         <path d="M0 8Q160 56 320 8Q480 56 640 8Q800 56 960 8Q1120 56 1280 8" fill="none" stroke="#2F6B4F" strokeWidth="3" />
         <g>
           {garlandDots.map(([cx, cy, fill], index) => (
@@ -102,7 +102,7 @@ export function NewYearDecor() {
         </g>
       </svg>
 
-      <svg aria-hidden="true" className="ny-decor" viewBox="0 0 1280 1420" preserveAspectRatio="xMidYMin slice">
+      <svg aria-hidden="true" className="ny-decor ny-decor-garland" viewBox="0 0 1280 1420" preserveAspectRatio="xMidYMin slice">
         {garlands.map((garland) => (
           <ExtraGarland key={garland.d} {...garland} />
         ))}

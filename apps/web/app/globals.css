@@ -904,6 +904,11 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] {
   pointer-events: none;
 }
 
+.ny-decor-garland-top {
+  top: -6px;
+  height: 50%;
+}
+
 @property --ny-snow-drift {
   syntax: "<length>";
   inherits: true;
