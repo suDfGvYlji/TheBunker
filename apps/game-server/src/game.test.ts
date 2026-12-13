@@ -23,7 +23,7 @@ function setup(seats = 2, hostPlays = true, { debugMode = false, participants = 
     players: new Map(players.map((player) => [player.id, player])),
     lastActivity: 0,
   };
-  const act = (player: Player, command: Command) => applyCommand(room, player, command, content, 0, 60_000);
+  const act = (player: Player, command: Command, now = 0) => applyCommand(room, player, command, content, now, 60_000);
   for (let index = 0; index < bots; index++) act(host, { type: "add-bot" });
   act(host, { type: "start" });
   const game = room.game!;
@@ -61,6 +61,61 @@ describe("Общий журнал", () => {
     for (let index = 0; index < 205; index++) vote(a, index % 2 ? b : c);
     expect(room.events).toHaveLength(200);
     expect(room.events.at(-1)!.id).toBeGreaterThan(200);
+  });
+});
+
+describe("Общий таймер", () => {
+  it("разрешает ведущему запустить и остановить единый таймер", () => {
+    const { room, game, players: [host, guest], act } = setup();
+    const startedAt = 1_700_000_000_000;
+    act(host, { type: "start-timer", seconds: 90, round: game.round }, startedAt);
+
+    expect(game.timerEndsAt).toBe(startedAt + 90_000);
+    expect(playerView(room, host, 0, undefined, startedAt + 250).game?.timer).toEqual({
+      endsAt: startedAt + 90_000,
+      serverNow: startedAt + 250,
+    });
+    expect(playerView(room, guest, 0, undefined, startedAt + 250).game?.timer).toEqual({
+      endsAt: startedAt + 90_000,
+      serverNow: startedAt + 250,
+    });
+    expect(room.events.at(-1)).toMatchObject({ category: "Таймер", message: "Ведущий запустил таймер на 90 сек." });
+    expect(() => act(guest, { type: "start-timer", seconds: 30, round: game.round }, startedAt + 1_000))
+      .toThrow("только ведущему");
+    expect(() => act(host, { type: "start-timer", seconds: 30, round: game.round }, startedAt + 1_000))
+      .toThrow("уже запущен");
+    expect(() => act(guest, { type: "stop-timer", round: game.round }, startedAt + 1_000))
+      .toThrow("только ведущему");
+
+    act(host, { type: "stop-timer", round: game.round }, startedAt + 1_000);
+    expect(game.timerEndsAt).toBeUndefined();
+    expect(playerView(room, guest, 0, undefined, startedAt + 1_000).game?.timer).toBeUndefined();
+    expect(room.events.at(-1)).toMatchObject({ category: "Таймер", message: "Ведущий остановил таймер." });
+  });
+
+  it("сохраняет истёкшее время для клиентов и позволяет ведущему перезапустить таймер", () => {
+    const { room, game, host, act } = setup();
+    act(host, { type: "start-timer", seconds: 10, round: game.round }, 1_000);
+    expect(playerView(room, host, 0, undefined, 12_000).game?.timer).toEqual({ endsAt: 11_000, serverNow: 12_000 });
+
+    act(host, { type: "start-timer", seconds: 20, round: game.round }, 12_000);
+    expect(game.timerEndsAt).toBe(32_000);
+  });
+
+  it("проверяет длительность и сбрасывает таймер при завершении партии", () => {
+    expect(() => commandSchema.parse({ type: "start-timer", seconds: 0, round: 1 })).toThrow();
+    expect(() => commandSchema.parse({ type: "start-timer", seconds: 1.5, round: 1 })).toThrow();
+    expect(() => commandSchema.parse({ type: "start-timer", seconds: 3601, round: 1 })).toThrow();
+
+    const { room, game, host, act } = setup(2, true, { debugMode: true, participants: 1 });
+    act(host, { type: "start-timer", seconds: 60, round: game.round });
+    act(host, { type: "finish-solo", ballotId: game.ballotId });
+    expect(game.timerEndsAt).toBeUndefined();
+    expect(playerView(room, host, 0).game?.timer).toBeUndefined();
+    expect(() => act(host, { type: "start-timer", seconds: 60, round: game.round }))
+      .toThrow("только во время игры");
+    act(host, { type: "start" });
+    expect(room.game?.timerEndsAt).toBeUndefined();
   });
 });
 

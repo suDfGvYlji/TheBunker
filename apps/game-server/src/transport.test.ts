@@ -174,6 +174,15 @@ it("рассылает персональные состояния, восста
   );
   expect(JSON.stringify(guestView)).not.toContain(session.token);
 
+  const startTimer = { type: "start-timer", seconds: 60, round: 1 } as const;
+  expect(await guests[0].emitWithAck("command", startTimer)).toMatchObject({ ok: false });
+  const updates = [host, ...guests].map((client) => nextView(client, "reveal-round"));
+  expect(await host.emitWithAck("command", startTimer)).toMatchObject({ ok: true });
+  const timers = (await Promise.all(updates)).map((view) => view.game?.timer);
+  const deadline = timers[0]?.endsAt;
+  expect(deadline).toBeGreaterThan(Date.now());
+  for (const timer of timers) expect(timer?.endsAt).toBe(deadline);
+
   const replacement = await connect();
   const resumedView = nextView(replacement, "reveal-round");
   const revoked = new Promise<void>((resolve) => host.once("session-replaced", resolve));
@@ -181,6 +190,7 @@ it("рассылает персональные состояния, восста
   expect(await replacement.timeout(1000).emitWithAck("resume", session)).toMatchObject({ ok: true });
   const resumed = await resumedView;
   expect(resumed.self).toEqual(hostView.self);
+  expect(resumed.game?.timer?.endsAt).toBe(deadline);
   await revoked;
   await disconnected;
   expect(host.connected).toBe(false);

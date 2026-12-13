@@ -147,18 +147,19 @@ export function createGameServer(config: GameServerConfig, content: Content, log
   };
   app.use(handleHttpError);
 
-  function publishPlayer(socket: GameSocket, room: Room, player: Player) {
+  function publishPlayer(socket: GameSocket, room: Room, player: Player, now = Date.now()) {
     const target = previewTarget(room, player, socket.data.previewPlayerId);
     if (!target) delete socket.data.previewPlayerId;
     socket.emit("view", playerView(room, target ?? player, config.HOST_GRACE_MS,
-      target ? (target.id === player.id ? "self" : "bot") : undefined));
+      target ? (target.id === player.id ? "self" : "bot") : undefined, now));
   }
 
   function publish(room: Room) {
+    const now = Date.now();
     for (const player of room.players.values()) {
       if (!player.socketId) continue;
       const socket = io.sockets.sockets.get(player.socketId);
-      if (socket) publishPlayer(socket, room, player);
+      if (socket) publishPlayer(socket, room, player, now);
     }
   }
 
@@ -250,7 +251,7 @@ export function createGameServer(config: GameServerConfig, content: Content, log
       else socket.data.previewPlayerId = playerId;
       rooms.touch(room, now);
       ack({ ok: true, data: undefined });
-      publishPlayer(socket, room, player);
+      publishPlayer(socket, room, player, now);
     });
 
     socket.on("command", (payload, ack) => {

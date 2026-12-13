@@ -74,6 +74,7 @@ function leaders(game: GameState): string[] {
 function finishGame(room: Room, game: GameState, survivors: Player[]): void {
   logEvent(room, "Финал", `В бункере остались: ${survivors.map((player) => player.nickname).join(", ")}.`);
   game.phase = "finished";
+  delete game.timerEndsAt;
   for (const player of survivors) {
     for (const card of player.cards) card.revealed = true;
   }
@@ -264,12 +265,32 @@ function performCommand(
       requireRule(game.phase === "elimination", "Следующий раунд пока недоступен.");
       nextRound(room, game);
       return;
+    case "start-timer":
+      host();
+      requireRule(game.phase !== "finished", "Таймер доступен только во время игры.");
+      requireRule(!game.timerEndsAt || game.timerEndsAt <= now, "Таймер уже запущен.");
+      game.timerEndsAt = now + command.seconds * 1000;
+      logEvent(room, "Таймер", `Ведущий запустил таймер на ${command.seconds} сек.`);
+      return;
+    case "stop-timer":
+      host();
+      requireRule(game.phase !== "finished", "Таймер доступен только во время игры.");
+      requireRule(game.timerEndsAt !== undefined, "Таймер уже остановлен.");
+      delete game.timerEndsAt;
+      logEvent(room, "Таймер", "Ведущий остановил таймер.");
+      return;
     case "action":
       useAction({ room, game, actor: player, input: command });
   }
 }
 
-export function playerView(room: Room, player: Player, hostGraceMs: number, preview?: PlayerView["preview"]): PlayerView {
+export function playerView(
+  room: Room,
+  player: Player,
+  hostGraceMs: number,
+  preview?: PlayerView["preview"],
+  now = Date.now(),
+): PlayerView {
   const game = room.game;
   const isHost = !preview && player.id === room.hostId;
   return {
@@ -317,6 +338,7 @@ export function playerView(room: Room, player: Player, hostGraceMs: number, prev
       eligibleVoters: voting(game) ? eligibleVoters(room, game).length : 0,
       eliminated: [...game.eliminated],
       actions: game.actions.map((action) => ({ ...action })),
+      timer: game.timerEndsAt === undefined ? undefined : { endsAt: game.timerEndsAt, serverNow: now },
     } : undefined,
   };
 }

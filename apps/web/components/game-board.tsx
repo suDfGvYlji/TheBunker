@@ -1,7 +1,7 @@
 "use client";
 
 import { cardKinds, cardLabels, type Card, type CardKind, type Command, type Phase, type PlayerView, type PublicPlayer } from "@bunker/shared";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useLayoutEffect, useState, type FormEvent, type ReactNode } from "react";
 
 type Game = NonNullable<PlayerView["game"]>;
 type Send = (command: Command) => void;
@@ -48,6 +48,9 @@ export function GameBoard({ view, disabled, send, startButton }: { view: PlayerV
         <section className="panel phase-panel ny-game-card" aria-labelledby="phase-name">
           <p className="eyebrow">Раунд {game.round}</p>
           <h2 id="phase-name">{phaseNames[phase]}</h2>
+          {phase !== "finished" && (
+            <GameTimer game={game} isHost={isHost} disabled={disabled} send={send} />
+          )}
           {revealing && (
             <>
               <p className="muted">
@@ -166,6 +169,60 @@ function PlayerTable({ view, players, seats }: { view: PlayerView; players: Publ
       </div>
       {view.self.cards.length > 0 && <p className="muted hint">Приглушённым курсивом показаны ваши нераскрытые карты. Их видите только вы.</p>}
     </section>
+  );
+}
+
+function GameTimer({ game, isHost, disabled, send }: { game: Game; isHost: boolean; disabled: boolean; send: Send }) {
+  const { timer, round } = game;
+  const [duration, setDuration] = useState("60");
+  const [remaining, setRemaining] = useState(0);
+
+  useLayoutEffect(() => {
+    if (!timer) return;
+    // Measure elapsed time locally so a different device clock won't shift the countdown.
+    const deadline = Date.now() + (timer.endsAt - timer.serverNow);
+    let timeout: number;
+    function tick() {
+      window.clearTimeout(timeout);
+      const ms = deadline - Date.now();
+      setRemaining(Math.max(0, Math.ceil(ms / 1000)));
+      if (ms > 0) timeout = window.setTimeout(tick, ms % 1000 || 1000);
+    }
+    tick();
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearTimeout(timeout);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [timer]);
+
+  if (!timer && !isHost) return null;
+  const running = timer && remaining > 0;
+  const clock = [Math.floor(remaining / 60), remaining % 60].map((n) => String(n).padStart(2, "0")).join(":");
+  return (
+    <div className="game-timer">
+      {timer && (
+        <div className="game-timer-display">
+          <span role="status">{running ? "Осталось" : "Время вышло"}</span>
+          <strong role="timer" aria-label="Оставшееся время">{clock}</strong>
+        </div>
+      )}
+      {isHost && (running ? (
+        <button className="button secondary small" type="button" disabled={disabled}
+          onClick={() => send({ type: "stop-timer", round })}>Остановить таймер</button>
+      ) : (
+        <form className="game-timer-controls" onSubmit={(event) => {
+          event.preventDefault();
+          send({ type: "start-timer", seconds: Number(duration), round });
+        }}>
+          <label>Таймер, сек.
+            <input type="number" min={1} max={3600} required disabled={disabled}
+              value={duration} onChange={(event) => setDuration(event.target.value)} />
+          </label>
+          <button type="submit" className="button secondary small" disabled={disabled}>Запустить таймер</button>
+        </form>
+      ))}
+    </div>
   );
 }
 

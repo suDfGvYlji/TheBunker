@@ -69,6 +69,40 @@
   gap: 16px;
 }
 
+.ny .game-timer {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+}
+
+.ny .game-timer-display,
+.ny .game-timer-controls,
+.ny .game-timer-controls label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ny .game-timer-display strong {
+  color: var(--accent);
+  font: 700 2rem/1.1 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.ny .game-timer-controls label {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.ny .game-timer-controls input[type="number"] {
+  width: 6rem;
+}
+
 .ny .ny-game-card.phase-panel > .muted {
   max-width: 72ch;
   font-size: 1.05rem;
