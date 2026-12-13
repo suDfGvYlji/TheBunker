@@ -72,7 +72,7 @@ export class Rooms {
   }
 
   create(input: CreateRoom, now: number): Session {
-    const { nickname, customScenario, ...settings } = input;
+    const { nickname, customScenario, customBunker, ...settings } = input;
     const host = createPlayer(nickname, settings.hostPlays, now);
     for (let attempt = 0; attempt < 20; attempt++) {
       const code = Array.from({ length: 5 }, () => codeAlphabet[randomInt(codeAlphabet.length)]).join("");
@@ -85,6 +85,7 @@ export class Rooms {
         hostAbsentSince: now,
         settings,
         customScenario: customScenario || undefined,
+        customBunker: customBunker && Object.keys(customBunker).length > 0 ? customBunker : undefined,
         lastActivity: now,
       });
       return { code, token: host.token };

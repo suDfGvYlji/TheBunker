@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useGame } from "../lib/use-game";
 import { normalizeCustomScenario, validateCustomScenario } from "../lib/custom-scenario";
 import { EventPopups } from "./event-popups";
+import { BunkerEditor } from "./bunker-settings";
 import { GameBoard } from "./game-board";
 import { RulesReminder } from "./rules-reminder";
 import { Shell } from "./shell";
@@ -109,6 +110,9 @@ function RoomBody({ view, send, preview, disabled }: { view: PlayerView; send: S
           disabled={disabled}
           send={send}
         />
+      )}
+      {isHost && view.customBunker && (
+        <BunkerEditor key={view.code} bunker={view.customBunker} disabled={disabled} send={send} />
       )}
       {inLobby ? (
         <div className="lobby-grid">
