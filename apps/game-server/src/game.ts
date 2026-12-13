@@ -17,6 +17,7 @@ function start(room: Room, content: Content): void {
   const solo = players.length === 1;
   const seats = solo ? 1 : room.settings.bunkerSeats ?? Math.floor(players.length / 2);
   requireRule(solo || seats < players.length, "Мест в бункере должно быть меньше, чем игроков.");
+  const bunkerTemplate = pick(content.bunkers);
 
   const selected = new Set(players);
   for (const player of room.players.values()) {
@@ -41,7 +42,7 @@ function start(room: Room, content: Content): void {
     solo,
     seats,
     catastrophe: room.customScenario ?? pick(content.catastrophes),
-    bunker: pick(content.bunkers),
+    bunker: { ...bunkerTemplate, ...room.customBunker },
     revealedThisRound: {},
     revealTargets: Object.fromEntries(players.map((player) => [player.id, room.settings.revealsPerRound])),
     ballotId: room.game ? room.game.ballotId + 1 : 0,
@@ -215,6 +216,12 @@ function performCommand(
       room.customScenario = command.customScenario || undefined;
       logEvent(room, "Сценарий", room.customScenario ? "Ведущий задал свой сценарий." : "Ведущий выбрал случайный сценарий.");
       return;
+    case "set-custom-bunker":
+      host();
+      requireRule(!room.game || room.game.phase === "finished", "Бункер можно менять до начала игры или после её завершения.");
+      room.customBunker = Object.keys(command.customBunker).length > 0 ? command.customBunker : undefined;
+      logEvent(room, "Бункер", room.customBunker ? "Ведущий изменил параметры бункера." : "Ведущий выбрал случайный бункер.");
+      return;
     case "claim-host":
       requireRule(!player.isBot && player.participates && room.hostAbsentSince !== undefined &&
         now >= room.hostAbsentSince + hostGraceMs, "Ведущий ещё может вернуться.");
@@ -298,7 +305,10 @@ export function playerView(
     code: room.code,
     preview,
     settings: { ...room.settings },
-    ...(isHost && (!game || game.phase === "finished") ? { customScenario: room.customScenario ?? "" } : {}),
+    ...(isHost && (!game || game.phase === "finished") ? {
+      customScenario: room.customScenario ?? "",
+      customBunker: { ...room.customBunker },
+    } : {}),
     hostId: room.hostId,
     hostTransferAt: room.hostAbsentSince === undefined ? undefined : room.hostAbsentSince + hostGraceMs,
     phase: game?.phase ?? "lobby",

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { cardKinds, commandSchema, createRoomSchema, type ActionId, type Command, type Player, type Room } from "@bunker/shared";
+import { cardKinds, commandSchema, createRoomSchema, customBunkerSchema, type ActionId, type Command, type Player, type Room } from "@bunker/shared";
 import { loadContent } from "./content";
 import { applyCommand, playerView } from "./game";
 
@@ -116,6 +116,45 @@ describe("Общий таймер", () => {
       .toThrow("только во время игры");
     act(host, { type: "start" });
     expect(room.game?.timerEndsAt).toBeUndefined();
+  });
+});
+
+describe("Свой бункер", () => {
+  it("нормализует пустые и многострочные поля и проверяет ограничения", () => {
+    expect(customBunkerSchema.parse({ title: "  ", supplies: " Вода\r\nЕда ", feature: "", area: 75 }))
+      .toEqual({ supplies: "Вода\nЕда", area: 75 });
+    expect(() => customBunkerSchema.parse({ area: 0 })).toThrow();
+    expect(() => customBunkerSchema.parse({ title: "а".repeat(121) })).toThrow();
+    expect(() => customBunkerSchema.parse({ feature: "а".repeat(401) })).toThrow();
+  });
+
+  it("разрешает настройку только ведущему между партиями и дополняет её одним шаблоном", () => {
+    const { room, game, players: [host, guest], act } = setup();
+    game.phase = "finished";
+    const customBunker = { area: 777, feature: "Скрытая лаборатория" };
+
+    expect(() => act(guest, { type: "set-custom-bunker", customBunker })).toThrow("только ведущему");
+    act(host, { type: "set-custom-bunker", customBunker });
+    expect(playerView(room, host, 0).customBunker).toEqual(customBunker);
+    expect(playerView(room, guest, 0)).not.toHaveProperty("customBunker");
+    expect(playerView(room, host, 0, "self")).not.toHaveProperty("customBunker");
+
+    act(host, { type: "start" });
+    expect(room.game?.bunker).toMatchObject(customBunker);
+    expect(content.bunkers).toContainEqual(expect.objectContaining({
+      title: room.game?.bunker.title,
+      supplies: room.game?.bunker.supplies,
+    }));
+    expect(playerView(room, host, 0)).not.toHaveProperty("customBunker");
+  });
+
+  it("очищает ручную настройку и возвращает случайный шаблон", () => {
+    const { room, game, host, act } = setup();
+    game.phase = "finished";
+    room.customBunker = { title: "Свой бункер" };
+    act(host, { type: "set-custom-bunker", customBunker: {} });
+    expect(room.customBunker).toBeUndefined();
+    expect(room.events.at(-1)).toMatchObject({ category: "Бункер", message: "Ведущий выбрал случайный бункер." });
   });
 });
 

@@ -546,6 +546,37 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] {
   gap: 12px;
 }
 
+.bunker-settings summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.bunker-settings summary span {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.bunker-fields {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.bunker-fields textarea {
+  min-height: 80px;
+}
+
+.bunker-fields button {
+  justify-self: start;
+}
+
+.bunker-info dd {
+  white-space: pre-wrap;
+}
+
 .custom-scenario .section-heading {
   align-items: flex-start;
 }

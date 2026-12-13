@@ -6,11 +6,13 @@ import { useRef, useState, type FormEvent } from "react";
 import { saveSession } from "../lib/session";
 import { normalizeCustomScenario, validateCustomScenario } from "../lib/custom-scenario";
 import { Shell } from "./shell";
+import { bunkerDraft, BunkerFields, parseBunker } from "./bunker-settings";
 
 export function CreateRoom() {
   const router = useRouter();
   const submitting = useRef(false);
   const [maxPlayers, setMaxPlayers] = useState("16");
+  const [bunker, setBunker] = useState(() => bunkerDraft());
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -26,6 +28,11 @@ export function CreateRoom() {
       setError(scenarioError);
       return;
     }
+    const customBunker = parseBunker(bunker);
+    if (!customBunker.success) {
+      setError(customBunker.message);
+      return;
+    }
     const parsed = createRoomSchema.safeParse({
       nickname: fields.get("nickname"),
       hostPlays: fields.get("hostPlays") === "on",
@@ -34,6 +41,7 @@ export function CreateRoom() {
       bunkerSeats: seats ? Number(seats) : undefined,
       revealsPerRound: Number(fields.get("revealsPerRound")),
       customScenario,
+      customBunker: customBunker.data,
     });
 
     if (!parsed.success) {
@@ -113,6 +121,7 @@ export function CreateRoom() {
           <p className="muted hint" id="custom-scenario-hint">
             Необязательно. До {maxCustomScenarioLength} символов; переносы строк сохранятся. Пустое поле включает встроенный сценарий.
           </p>
+          <BunkerFields value={bunker} onChange={setBunker} disabled={busy} />
           {error && <p className="error" role="alert">{error}</p>}
           <button type="submit" className="button primary" disabled={busy}>
             {busy ? "Создаём комнату…" : "Создать комнату"}

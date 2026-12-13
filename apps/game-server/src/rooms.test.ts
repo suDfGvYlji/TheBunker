@@ -9,6 +9,17 @@ function createRoom() {
 }
 
 describe("Сессии комнат", () => {
+  it("сохраняет только заполненные параметры своего бункера", () => {
+    const rooms = new Rooms();
+    const customBunker = { title: "  Подземный архив  ", supplies: " Вода\r\nСухпайки ", feature: " " };
+    const input = createRoomSchema.parse({ nickname: "Дежурный", customBunker });
+    const session = rooms.create(input, 100);
+    expect(rooms.resume(session).room.customBunker).toEqual({
+      title: "Подземный архив",
+      supplies: "Вода\nСухпайки",
+    });
+  });
+
   it("восстанавливает того же игрока по токену и снимает таймер передачи роли", () => {
     const { rooms, session, room, player } = createRoom();
     expect(sessionSchema.safeParse(session).success).toBe(true);
