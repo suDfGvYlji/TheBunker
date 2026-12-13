@@ -75,6 +75,7 @@ function finishGame(room: Room, game: GameState, survivors: Player[]): void {
   logEvent(room, "Финал", `В бункере остались: ${survivors.map((player) => player.nickname).join(", ")}.`);
   game.phase = "finished";
   delete game.timerEndsAt;
+  delete game.timerRemainingMs;
   for (const player of survivors) {
     for (const card of player.cards) card.revealed = true;
   }
@@ -268,15 +269,43 @@ function performCommand(
     case "start-timer":
       host();
       requireRule(game.phase !== "finished", "Таймер доступен только во время игры.");
-      requireRule(!game.timerEndsAt || game.timerEndsAt <= now, "Таймер уже запущен.");
+      requireRule(game.timerRemainingMs === undefined && (!game.timerEndsAt || game.timerEndsAt <= now), "Таймер уже запущен.");
+      delete game.timerRemainingMs;
       game.timerEndsAt = now + command.seconds * 1000;
       logEvent(room, "Таймер", `Ведущий запустил таймер на ${command.seconds} сек.`);
+      return;
+    case "add-timer":
+      host();
+      requireRule(game.phase !== "finished", "Таймер доступен только во время игры.");
+      requireRule(game.timerRemainingMs !== undefined || (game.timerEndsAt !== undefined && game.timerEndsAt > now),
+        "Таймер уже остановлен.");
+      if (game.timerRemainingMs !== undefined) {
+        game.timerRemainingMs += command.seconds * 1000;
+      } else if (game.timerEndsAt !== undefined) {
+        game.timerEndsAt += command.seconds * 1000;
+      }
+      logEvent(room, "Таймер", `Ведущий добавил ${command.seconds} сек. к таймеру.`);
+      return;
+    case "pause-timer":
+      host();
+      requireRule(game.phase !== "finished", "Таймер доступен только во время игры.");
+      if (game.timerRemainingMs !== undefined) {
+        game.timerEndsAt = now + game.timerRemainingMs;
+        delete game.timerRemainingMs;
+        logEvent(room, "Таймер", "Ведущий возобновил таймер.");
+        return;
+      }
+      requireRule(game.timerEndsAt !== undefined && game.timerEndsAt > now, "Таймер уже остановлен.");
+      game.timerRemainingMs = game.timerEndsAt - now;
+      delete game.timerEndsAt;
+      logEvent(room, "Таймер", "Ведущий поставил таймер на паузу.");
       return;
     case "stop-timer":
       host();
       requireRule(game.phase !== "finished", "Таймер доступен только во время игры.");
-      requireRule(game.timerEndsAt !== undefined, "Таймер уже остановлен.");
+      requireRule(game.timerEndsAt !== undefined || game.timerRemainingMs !== undefined, "Таймер уже остановлен.");
       delete game.timerEndsAt;
+      delete game.timerRemainingMs;
       logEvent(room, "Таймер", "Ведущий остановил таймер.");
       return;
     case "action":
@@ -338,7 +367,9 @@ export function playerView(
       eligibleVoters: voting(game) ? eligibleVoters(room, game).length : 0,
       eliminated: [...game.eliminated],
       actions: game.actions.map((action) => ({ ...action })),
-      timer: game.timerEndsAt === undefined ? undefined : { endsAt: game.timerEndsAt, serverNow: now },
+      timer: game.timerRemainingMs !== undefined
+        ? { paused: true, remainingMs: game.timerRemainingMs }
+        : game.timerEndsAt === undefined ? undefined : { endsAt: game.timerEndsAt, serverNow: now },
     } : undefined,
   };
 }

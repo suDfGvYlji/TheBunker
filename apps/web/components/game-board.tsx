@@ -48,9 +48,6 @@ export function GameBoard({ view, disabled, send, startButton }: { view: PlayerV
         <section className="panel phase-panel ny-game-card" aria-labelledby="phase-name">
           <p className="eyebrow">Раунд {game.round}</p>
           <h2 id="phase-name">{phaseNames[phase]}</h2>
-          {phase !== "finished" && (
-            <GameTimer game={game} isHost={isHost} disabled={disabled} send={send} />
-          )}
           {revealing && (
             <>
               <p className="muted">
@@ -114,6 +111,9 @@ export function GameBoard({ view, disabled, send, startButton }: { view: PlayerV
         </>
       )}
 
+      {phase !== "finished" && (
+        <GameTimer game={game} isHost={isHost} disabled={disabled} send={send} />
+      )}
     </div>
   );
 }
@@ -172,13 +172,27 @@ function PlayerTable({ view, players, seats }: { view: PlayerView; players: Publ
   );
 }
 
+function timerRemainingSeconds(timer: Game["timer"]): number {
+  if (!timer) return 0;
+  if ("paused" in timer) return Math.max(0, Math.ceil(timer.remainingMs / 1000));
+  return Math.max(0, Math.ceil((timer.endsAt - timer.serverNow) / 1000));
+}
+
 function GameTimer({ game, isHost, disabled, send }: { game: Game; isHost: boolean; disabled: boolean; send: Send }) {
   const { timer, round } = game;
   const [duration, setDuration] = useState("60");
-  const [remaining, setRemaining] = useState(0);
+  const [remaining, setRemaining] = useState(() => timerRemainingSeconds(timer));
+  const paused = Boolean(timer && "paused" in timer);
 
   useLayoutEffect(() => {
-    if (!timer) return;
+    if (!timer) {
+      setRemaining(0);
+      return;
+    }
+    if ("paused" in timer) {
+      setRemaining(timerRemainingSeconds(timer));
+      return;
+    }
     // Measure elapsed time locally so a different device clock won't shift the countdown.
     const deadline = Date.now() + (timer.endsAt - timer.serverNow);
     let timeout: number;
@@ -196,33 +210,129 @@ function GameTimer({ game, isHost, disabled, send }: { game: Game; isHost: boole
     };
   }, [timer]);
 
-  if (!timer && !isHost) return null;
-  const running = timer && remaining > 0;
+  const expired = Boolean(timer && !paused && remaining <= 0);
+  if ((!timer || expired) && !isHost) return null;
+  const active = Boolean(timer && (paused || remaining > 0));
   const clock = [Math.floor(remaining / 60), remaining % 60].map((n) => String(n).padStart(2, "0")).join(":");
   return (
-    <div className="game-timer">
-      {timer && (
+    <div className="game-timer game-timer-fixed">
+      {timer && !expired && (
         <div className="game-timer-display">
-          <span role="status">{running ? "Осталось" : "Время вышло"}</span>
+          <span role="status">{paused ? "Пауза" : "Осталось"}</span>
           <strong role="timer" aria-label="Оставшееся время">{clock}</strong>
         </div>
       )}
-      {isHost && (running ? (
-        <button className="button secondary small" type="button" disabled={disabled}
-          onClick={() => send({ type: "stop-timer", round })}>Остановить таймер</button>
+      {isHost && (active ? (
+        <div className="game-timer-actions">
+          {[30, 60, 300].map((seconds) => (
+            <button
+              key={seconds}
+              type="button"
+              className="button secondary small game-timer-add"
+              disabled={disabled}
+              aria-label={`Добавить ${seconds === 30 ? "30 секунд" : seconds === 60 ? "1 минуту" : "5 минут"}`}
+              title={`+${seconds < 60 ? `${seconds} с` : `${seconds / 60} мин`}`}
+              onClick={() => send({ type: "add-timer", seconds, round })}
+            >
+              <IconAddTime />
+              {seconds < 60 ? `+${seconds}с` : `+${seconds / 60}м`}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="button secondary small game-timer-icon"
+            disabled={disabled}
+            aria-label={paused ? "Продолжить таймер" : "Поставить таймер на паузу"}
+            title={paused ? "Продолжить" : "Пауза"}
+            onClick={() => send({ type: "pause-timer", round })}
+          >
+            {paused ? <IconPlay /> : <IconPause />}
+          </button>
+          <button
+            type="button"
+            className="button secondary small game-timer-icon"
+            disabled={disabled}
+            aria-label="Остановить таймер"
+            title="Остановить"
+            onClick={() => send({ type: "stop-timer", round })}
+          >
+            <IconStop />
+          </button>
+        </div>
       ) : (
-        <form className="game-timer-controls" onSubmit={(event) => {
+        <form className="game-timer-controls game-timer-setup" onSubmit={(event) => {
           event.preventDefault();
           send({ type: "start-timer", seconds: Number(duration), round });
         }}>
-          <label>Таймер, сек.
+          <label className="game-timer-field">Таймер, сек.
             <input type="number" min={1} max={3600} required disabled={disabled}
               value={duration} onChange={(event) => setDuration(event.target.value)} />
           </label>
-          <button type="submit" className="button secondary small" disabled={disabled}>Запустить таймер</button>
+          <div className="game-timer-presets" role="group" aria-label="Быстрый выбор времени">
+            {[60, 300, 600].map((seconds) => (
+              <button
+                key={seconds}
+                type="button"
+                className="button secondary small game-timer-preset"
+                aria-pressed={duration === String(seconds)}
+                disabled={disabled}
+                onClick={() => setDuration(String(seconds))}
+              >
+                <IconClock />
+                {seconds / 60}м
+              </button>
+            ))}
+          </div>
+          <button type="submit" className="button secondary small game-timer-start" disabled={disabled}>
+            <IconPlay /> Запустить таймер
+          </button>
         </form>
       ))}
     </div>
+  );
+}
+
+function IconAddTime() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" focusable="false">
+      <circle cx="11" cy="13" r="7" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M11 9.5V13l2.6 1.8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M18 3v6M15 6h6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function IconClock() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" focusable="false">
+      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M12 8v4l3 2" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function IconPause() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" focusable="false">
+      <rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" />
+      <rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+function IconPlay() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" focusable="false">
+      <path d="M8 5.5v13l11-6.5z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function IconStop() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" focusable="false">
+      <rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" />
+    </svg>
   );
 }
 

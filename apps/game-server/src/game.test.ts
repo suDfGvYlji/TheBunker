@@ -102,6 +102,32 @@ describe("Общий таймер", () => {
     expect(game.timerEndsAt).toBe(32_000);
   });
 
+  it("ставит таймер на паузу, добавляет время и возобновляет", () => {
+    const { room, game, host, act } = setup();
+    act(host, { type: "start-timer", seconds: 60, round: game.round }, 1_000);
+    act(host, { type: "pause-timer", round: game.round }, 11_000);
+    expect(game.timerEndsAt).toBeUndefined();
+    expect(game.timerRemainingMs).toBe(50_000);
+    expect(playerView(room, host, 0, undefined, 20_000).game?.timer).toEqual({ paused: true, remainingMs: 50_000 });
+
+    act(host, { type: "add-timer", seconds: 30, round: game.round }, 20_000);
+    expect(game.timerRemainingMs).toBe(80_000);
+
+    act(host, { type: "pause-timer", round: game.round }, 20_000);
+    expect(game.timerRemainingMs).toBeUndefined();
+    expect(game.timerEndsAt).toBe(100_000);
+
+    act(host, { type: "add-timer", seconds: 300, round: game.round }, 20_000);
+    expect(game.timerEndsAt).toBe(400_000);
+
+    expect(() => act(host, { type: "add-timer", seconds: 60, round: game.round }, 1_000_000)).toThrow("уже остановлен");
+    expect(() => act(host, { type: "pause-timer", round: game.round }, 1_000_000)).toThrow("уже остановлен");
+
+    act(host, { type: "stop-timer", round: game.round }, 1_000_000);
+    expect(game.timerEndsAt).toBeUndefined();
+    expect(game.timerRemainingMs).toBeUndefined();
+  });
+
   it("проверяет длительность и сбрасывает таймер при завершении партии", () => {
     expect(() => commandSchema.parse({ type: "start-timer", seconds: 0, round: 1 })).toThrow();
     expect(() => commandSchema.parse({ type: "start-timer", seconds: 1.5, round: 1 })).toThrow();

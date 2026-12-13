@@ -103,6 +103,118 @@
   width: 6rem;
 }
 
+.ny .game-timer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.ny .game-timer-controls.game-timer-setup {
+  justify-content: center;
+}
+
+.ny .game-timer-setup .game-timer-field {
+  justify-content: flex-start;
+}
+
+.ny .game-timer-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ny .game-timer-presets .button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.ny .game-timer-preset[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.ny .game-timer-actions .button,
+.ny .game-timer-controls .button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+}
+
+.ny .game-timer-actions .button svg,
+.ny .game-timer-controls .button svg {
+  flex: none;
+}
+
+.ny .game-timer-actions .game-timer-icon {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+
+.ny .game-timer.game-timer-fixed {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 50;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 14px clamp(20px, 5vw, 56px);
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 -18px 40px rgba(0, 0, 0, 0.35);
+}
+
+.ny .game-timer-fixed .game-timer-display {
+  justify-content: flex-start;
+}
+
+.ny .game-timer-fixed .game-timer-display strong {
+  font-size: clamp(1.6rem, 3vw, 2.25rem);
+}
+
+.shell .ny-canvas:has(.game-timer-fixed) {
+  padding-bottom: calc(clamp(150px, 16vw, 215px) + 88px);
+}
+
+@media (max-width: 620px) {
+  .ny .game-timer.game-timer-fixed {
+    gap: 8px;
+  }
+
+  .ny .game-timer-fixed .game-timer-display,
+  .ny .game-timer-fixed .game-timer-controls,
+  .ny .game-timer-fixed .game-timer-actions,
+  .ny .game-timer-fixed .game-timer-field,
+  .ny .game-timer-fixed .game-timer-presets,
+  .ny .game-timer-fixed .game-timer-start {
+    width: 100%;
+  }
+
+  .ny .game-timer-fixed .game-timer-controls.game-timer-setup {
+    justify-content: flex-start;
+  }
+
+  .ny .game-timer-fixed .game-timer-presets .button {
+    flex: 1 1 0;
+  }
+
+  .ny .game-timer-fixed .game-timer-actions {
+    justify-content: space-between;
+  }
+}
+
 .ny .ny-game-card.phase-panel > .muted {
   max-width: 72ch;
   font-size: 1.05rem;

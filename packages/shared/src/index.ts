@@ -98,6 +98,7 @@ export type GameState = {
   eliminated: string[];
   actions: ActionLog[];
   timerEndsAt?: number;
+  timerRemainingMs?: number;
 };
 
 export type RoomEvent = {
@@ -153,7 +154,7 @@ export type PlayerView = {
     eligibleVoters: number;
     eliminated: string[];
     actions: ActionLog[];
-    timer?: { endsAt: number; serverNow: number };
+    timer?: { endsAt: number; serverNow: number } | { paused: true; remainingMs: number };
   };
 };
 
@@ -180,6 +181,12 @@ export const commandSchema = z.discriminatedUnion("type", [
     round: z.number().int().positive(),
   }),
   z.strictObject({ type: z.literal("stop-timer"), round: z.number().int().positive() }),
+  z.strictObject({
+    type: z.literal("add-timer"),
+    seconds: z.number().int().min(1).max(3600),
+    round: z.number().int().positive(),
+  }),
+  z.strictObject({ type: z.literal("pause-timer"), round: z.number().int().positive() }),
   z.strictObject({
     type: z.literal("action"),
     actionId: z.enum(actionIds),
