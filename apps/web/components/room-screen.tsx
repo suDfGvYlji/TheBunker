@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useGame } from "../lib/use-game";
 import { normalizeCustomScenario, validateCustomScenario } from "../lib/custom-scenario";
+import { EventPopups } from "./event-popups";
 import { GameBoard } from "./game-board";
 import { RulesReminder } from "./rules-reminder";
 import { Shell } from "./shell";
@@ -91,6 +92,7 @@ function RoomBody({ view, send, preview, disabled }: { view: PlayerView; send: S
 
   return (
     <div className="room-layout">
+      <EventPopups events={view.events} />
       <header className="room-header">
         <div>
           <p className="eyebrow">Комната {view.code}</p>

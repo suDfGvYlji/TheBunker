@@ -271,6 +271,118 @@
   gap: 18px;
 }
 
+.ny-event-popups {
+  position: fixed;
+  top: clamp(16px, 3vw, 28px);
+  right: clamp(16px, 3vw, 28px);
+  z-index: 60;
+  width: min(380px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.ny-event-popups ol {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ny-event-popup {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  pointer-events: auto;
+  color: var(--ny-ink);
+  background: color-mix(in srgb, var(--ny-surface) 92%, black);
+  border: 1px solid color-mix(in srgb, var(--ny-accent) 70%, var(--ny-line));
+  border-radius: 14px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  animation:
+    ny-event-popup-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    ny-event-popup-out 420ms ease-in calc(var(--popup-duration, 4500ms) - 420ms) forwards;
+}
+
+.ny-event-popup-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ny-event-popup-kind {
+  color: var(--ny-accent);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.ny-event-popup-round {
+  color: var(--ny-muted);
+  font-size: 0.78rem;
+}
+
+.ny-event-popup-close {
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--ny-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ny-event-popup-close:hover {
+  color: var(--ny-ink);
+  background: var(--ny-line);
+}
+
+.ny-event-popup p {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+@keyframes ny-event-popup-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -12px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ny-event-popup-out {
+  to {
+    opacity: 0;
+    transform: translate3d(0, -8px, 0);
+  }
+}
+
+@media (max-width: 620px) {
+  .ny-event-popups {
+    top: auto;
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    width: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ny-event-popup {
+    animation: none;
+  }
+}
+
 .ny .ny-game-log .log-list {
   max-height: 400px;
   gap: 0;
