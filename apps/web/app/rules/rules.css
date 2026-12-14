@@ -320,3 +320,24 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.rules-example:has(.rules-levels) {
+  align-content: start;
+}
+
+.rules-levels > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding-block: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.rules-levels dt {
+  font-weight: 700;
+}
+
+.rules-levels dd {
+  color: var(--muted);
+}

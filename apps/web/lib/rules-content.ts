@@ -1,4 +1,4 @@
-import type { CardKind } from "@bunker/shared";
+import { childfreeRules, type CardKind } from "@bunker/shared";
 
 type RulesSection = {
   id: string;
@@ -145,8 +145,8 @@ export const rulesTraits: { kind: CardKind; purpose: string; example: string }[]
   },
   {
     kind: "bio",
-    purpose: "Пол и случайный возраст от 18 до 82 лет. Эта карта дополняет образ персонажа и может влиять на аргументы группы.",
-    example: "Возраст сам по себе не определяет полезность. Его стоит сопоставлять со здоровьем, профессией и задачами убежища.",
+    purpose: `Пол и возраст от 18 до 82 лет. По правилам игры метка «Чайлдфри» означает, что у персонажа не будет потомства. До возрастного порога шанс получить её при раздаче — ${childfreeRules.chancePercent}%.`,
+    example: `Женщины получают метку автоматически с ${childfreeRules.automaticAge.female} лет, мужчины и небинарные персонажи — с ${childfreeRules.automaticAge.default} лет. Возрастные пороги условны и действуют только в игре.`,
   },
   {
     kind: "health",

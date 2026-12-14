@@ -1,4 +1,4 @@
-import { cardLabels } from "@bunker/shared";
+import { cardLabels, experienceLevels } from "@bunker/shared";
 import type { Metadata } from "next";
 import actionCards from "../../../../data/actions.json";
 import { RevealExample } from "../../components/rules/reveal-example";
@@ -41,11 +41,25 @@ export default function RulesPage() {
                         <p>Три из девяти характеристик. У той же Совы будут и другие карты.</p>
                       </figcaption>
                       <dl className="card-list self-cards rules-reveal-cards">
-                        <div className="stat-card"><dt>Профессия</dt><dd>Электрик</dd></div>
-                        <div className="stat-card"><dt>Хобби</dt><dd>Радиолюбительство</dd></div>
+                        <div className="stat-card"><dt>Профессия</dt><dd>Электрик · Профессионал</dd></div>
+                        <div className="stat-card"><dt>Хобби</dt><dd>Радиолюбительство · Мастер</dd></div>
                         <div className="stat-card"><dt>Фобия</dt><dd>Клаустрофобия</dd></div>
                       </dl>
                     </figure>
+                    <h3 id="experience">Уровни мастерства</h3>
+                    <p>При раздаче игра случайно выбирает уровень с учётом возраста персонажа. У профессии и хобби разные шкалы. Например, пять лет опыта дают уровень «Профессионал» в профессии и «Мастер» в хобби.</p>
+                    <div className="form-grid">
+                      {(["profession", "hobby"] as const).map((kind) => (
+                        <section className="rules-example" key={kind}>
+                          <h4>{cardLabels[kind]}</h4>
+                          <dl className="rules-levels">
+                            {experienceLevels[kind].map(([min, name, range]) => (
+                              <div key={min}><dt>{name}</dt><dd>{range}</dd></div>
+                            ))}
+                          </dl>
+                        </section>
+                      ))}
+                    </div>
                     <dl className="card-list self-cards rules-traits">
                       {rulesTraits.map(({ kind, purpose, example }) => (
                         <div className="stat-card" key={kind}>

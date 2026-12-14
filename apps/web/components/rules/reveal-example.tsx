@@ -14,12 +14,12 @@ export function RevealExample() {
       <dl className="card-list self-cards rules-reveal-cards">
         <div className={`stat-card${revealed ? " revealed" : ""}`}>
           <dt>Ваша карта · Профессия</dt>
-          <dd>Электрик</dd>
+          <dd>Электрик · Профессионал</dd>
           <dd className="hint muted">{revealed ? "Видно всем" : "Видно только вам"}</dd>
         </div>
         <div className={`stat-card${revealed ? " revealed" : ""}`}>
           <dt>Что видят остальные</dt>
-          <dd aria-live="polite">{revealed ? "Электрик" : "Скрыто"}</dd>
+          <dd aria-live="polite">{revealed ? "Электрик · Профессионал" : "Скрыто"}</dd>
         </div>
       </dl>
       <button className="button secondary" type="button" onClick={() => setRevealed(!revealed)}>

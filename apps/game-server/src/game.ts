@@ -1,6 +1,8 @@
 import { randomInt } from "node:crypto";
 import { cardLabels, cardKinds, minimumPlayers, type Command, type GameState, type Player, type PlayerView, type Room } from "@bunker/shared";
 import { useAction } from "./actions";
+import { dealBio } from "./bio";
+import { cardValue } from "./card-levels";
 import type { Content } from "./content";
 import { createPlayer, getNicknameKey, logEvent } from "./rooms";
 import { living, pick, recordReveal, requireRule, voting } from "./rules";
@@ -26,11 +28,12 @@ function start(room: Room, content: Content): void {
     delete player.action;
     delete player.peeked;
     if (!player.alive) continue;
+    const age = randomInt(18, 83);
     player.cards = cardKinds.map((kind) => ({
       kind,
       value: kind === "bio"
-        ? `${pick(["Женщина", "Мужчина", "Небинарный персонаж"])}, возраст: ${randomInt(18, 83)}`
-        : pick(content.characteristics[kind]),
+        ? dealBio(age)
+        : cardValue(kind, pick(content.characteristics[kind]), age),
       revealed: false,
     }));
     player.action = pick(content.actions);

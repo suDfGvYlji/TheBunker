@@ -311,6 +311,16 @@ describe("Голосование", () => {
 });
 
 describe("Карты и приватность", () => {
+  it.each(["profession", "hobby"] as const)("сохраняет уровень %s при обмене и раскрытии", (kind) => {
+    const { room, game, players: [a, b], act, use } = setup();
+    const original = b.cards.find((card) => card.kind === kind)!.value;
+    expect(original).toMatch(/ · [А-ЯЁ][а-яё]+$/u);
+    use(a, "exchange", { targetId: b.id, kind });
+    expect(playerView(room, a, 0).self.cards.find((card) => card.kind === kind)?.value).toBe(original);
+    act(a, { type: "reveal", kind, round: game.round });
+    expect(playerView(room, b, 0).players[0].cards.find((card) => card.kind === kind)?.value).toBe(original);
+  });
+
   it.each(["inventory", "largeInventory", "humanTrait"] as const)("выдаёт, обменивает и раскрывает характеристику %s", (kind) => {
     const { room, game, players: [a, b], act } = setup();
     const first = a.cards.find((card) => card.kind === kind)!;

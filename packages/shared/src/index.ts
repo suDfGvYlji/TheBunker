@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+// Условные параметры игровой метки, а не медицинские критерии.
+export const childfreeRules = {
+  chancePercent: 15,
+  automaticAge: { female: 55, default: 75 },
+} as const;
+
 export const cardLabels = {
   profession: "Профессия",
   bio: "Пол и возраст",
@@ -17,6 +23,25 @@ export const cardKinds = [
 ] as const;
 export type CardKind = (typeof cardKinds)[number];
 export type Card = { kind: CardKind; value: string; revealed: boolean };
+
+// Минимальный стаж в месяцах, название уровня и диапазон для правил.
+export const experienceLevels = {
+  profession: [
+    [0, "Новичок", "До 3 месяцев"],
+    [3, "Стажёр", "От 3 месяцев до 1 года"],
+    [12, "Любитель", "От 1 года до 2 лет"],
+    [24, "Опытный", "От 2 до 5 лет"],
+    [60, "Профессионал", "От 5 до 10 лет"],
+    [120, "Эксперт", "От 10 лет"],
+  ],
+  hobby: [
+    [0, "Новичок", "До 3 месяцев"],
+    [3, "Любитель", "От 3 месяцев до 1 года"],
+    [12, "Опытный", "От 1 года до 2 лет"],
+    [24, "Продвинутый", "От 2 до 5 лет"],
+    [60, "Мастер", "От 5 лет"],
+  ],
+} as const;
 
 export const actionIds = ["exchange", "immunity", "cancel-vote", "double-vote", "force-reveal", "peek"] as const;
 export const actionCardSchema = z.strictObject({
