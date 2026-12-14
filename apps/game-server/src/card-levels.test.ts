@@ -21,11 +21,11 @@ it.each([[18, 4], [20, 4], [21, 5], [25, 5], [26, 6]])("ограничивает
   expect(rng).toHaveBeenLastCalledWith(count);
 });
 
-it("выдаёт «Идеально здоров» без степени в 50 из 100 исходов", () => {
+it("выдаёт «Идеально здоров» без степени в 20 из 100 исходов", () => {
   for (let roll = 0; roll < 100; roll++) {
     rng.mockReturnValueOnce(roll);
-    if (roll >= 50) rng.mockReturnValueOnce(0);
-    expect(cardValue("health", "Астма", 30)).toBe(roll < 50 ? "Идеально здоров" : "Астма · Лёгкая");
+    if (roll >= 20) rng.mockReturnValueOnce(0);
+    expect(cardValue("health", "Астма", 30)).toBe(roll < 20 ? "Идеально здоров" : "Астма · Лёгкая");
   }
 });
 

@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { experienceLevels, type CardKind } from "@bunker/shared";
 import { pick } from "./rules";
 
-const healthyChancePercent = 50;
+const healthyChancePercent = 20;
 const severity = ["Лёгкая", "Средняя", "Тяжёлая", "Критическая"];
 
 // В колоде здоровья есть преимущества, нейтральные факты и фиксированные состояния.
