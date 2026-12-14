@@ -97,7 +97,7 @@ export const createRoomSchema = z.strictObject({
   debugMode: z.boolean().default(false),
   maxPlayers: z.number().int().min(minPlayers).max(maxPlayersLimit).default(16),
   bunkerSeats: z.number().int().min(1).max(maxPlayersLimit - 1).optional(),
-  revealsPerRound: z.number().int().min(1).max(cardKinds.length).default(1),
+  revealsPerRound: z.number().int().min(1).max(cardKinds.length).optional(),
   customScenario: customScenarioSchema.optional(),
   customBunker: customBunkerSchema.optional(),
 }).refine((value) => value.bunkerSeats === undefined || value.bunkerSeats < value.maxPlayers);

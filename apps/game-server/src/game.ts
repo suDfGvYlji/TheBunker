@@ -9,6 +9,16 @@ import { living, pick, recordReveal, requireRule, voting } from "./rules";
 
 export { RuleError } from "./rules";
 
+function revealTargets(players: Player[], seats: number, fixed?: number): GameState["revealTargets"] {
+  // В одиночной отладочной партии нет исключений, но есть один раунд.
+  const roundsLeft = Math.max(1, players.length - seats);
+  return Object.fromEntries(players.map((player) => {
+    const hidden = player.cards.filter((card) => !card.revealed).length;
+    const target = fixed === undefined ? Math.ceil(hidden / roundsLeft) : Math.min(fixed, hidden);
+    return [player.id, target];
+  }));
+}
+
 function start(room: Room, content: Content): void {
   requireRule(!room.game || room.game.phase === "finished", "Игра уже идёт.");
   const players = [...room.players.values()].filter((player) => player.participates && (player.socketId || player.isBot));
@@ -47,7 +57,7 @@ function start(room: Room, content: Content): void {
     catastrophe: room.customScenario ?? pick(content.catastrophes),
     bunker: { ...bunkerTemplate, ...room.customBunker },
     revealedThisRound: {},
-    revealTargets: Object.fromEntries(players.map((player) => [player.id, room.settings.revealsPerRound])),
+    revealTargets: revealTargets(players, seats, room.settings.revealsPerRound),
     ballotId: room.game ? room.game.ballotId + 1 : 0,
     isRunoff: false,
     candidates: [],
@@ -127,10 +137,7 @@ function nextRound(room: Room, game: GameState): void {
   logEvent(room, "Раунд", "Начался новый раунд раскрытия и обсуждения.");
   game.isRunoff = false;
   game.revealedThisRound = {};
-  game.revealTargets = Object.fromEntries(living(room).map((player) => [
-    player.id,
-    Math.min(room.settings.revealsPerRound, player.cards.filter((card) => !card.revealed).length),
-  ]));
+  game.revealTargets = revealTargets(living(room), game.seats, room.settings.revealsPerRound);
 }
 
 function castVote(room: Room, game: GameState, player: Player, targetId: string): void {
@@ -356,7 +363,7 @@ export function playerView(
         revealed,
         ...(revealed || item.id === player.id ? { value } : {}),
       })),
-      progress: isHost && game && item.alive ? {
+      progress: (isHost || item.id === player.id) && game && item.alive ? {
         revealed: game.revealedThisRound[item.id] ?? 0,
         required: game.revealTargets[item.id] ?? 0,
       } : undefined,

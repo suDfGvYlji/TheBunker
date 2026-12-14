@@ -6,8 +6,8 @@ import { applyCommand, playerView } from "./game";
 
 const content = loadContent();
 
-function setup(seats = 2, hostPlays = true, { debugMode = false, participants = 4, bots = 0 } = {}) {
-  const { nickname, ...settings } = createRoomSchema.parse({ nickname: "Ведущий", bunkerSeats: seats, hostPlays, debugMode });
+function setup(seats = 2, hostPlays = true, { debugMode = false, participants = 4, bots = 0 } = {}, revealsPerRound?: number) {
+  const { nickname, ...settings } = createRoomSchema.parse({ nickname: "Ведущий", bunkerSeats: seats, hostPlays, debugMode, revealsPerRound });
   const players: Player[] = Array.from({ length: participants + (hostPlays ? 0 : 1) }, (_, index) => ({
     id: randomUUID(),
     nickname: index === 0 ? nickname : `Игрок ${index}`,
@@ -36,6 +36,46 @@ function setup(seats = 2, hostPlays = true, { debugMode = false, participants = 
   };
   return { room, game, players, host, act, open, vote, close, use };
 }
+
+describe("Цель раскрытий", () => {
+  it("пересчитывает цель отдельно для каждого игрока до последнего исключения", () => {
+    const { game, players, host, act, open, vote, close } = setup(4, true, { participants: 11 });
+    const other = players[1];
+    function eliminate(index: number) {
+      open();
+      vote(host, players[index]);
+      close();
+      if (game.phase !== "finished") act(host, { type: "next-round", round: game.round });
+    }
+
+    act(host, { type: "reveal", kind: "profession", round: 1 });
+    eliminate(10);
+    // 10 игроков, 4 места, у ведущего 8 закрытых карт, у соседа 9.
+    for (const [i, expected] of [2, 2, 1, 1, 1, 1].entries()) {
+      expect(game.revealTargets[host.id]).toBe(expected);
+      expect(game.revealTargets[other.id]).toBe(Math.ceil(9 / (6 - i)));
+      expect(game.revealTargets[players[10].id]).toBeUndefined();
+      for (const card of host.cards.filter((card) => !card.revealed).slice(0, expected)) {
+        act(host, { type: "reveal", kind: card.kind, round: game.round });
+      }
+      expect(game.revealedThisRound[host.id]).toBe(expected);
+      eliminate(9 - i);
+    }
+    expect(game.phase).toBe("finished");
+  });
+
+  it("сохраняет ручную цель и ограничивает её оставшимися картами", () => {
+    const { game, players: [host, other, full, target], act, open, vote, close } = setup(2, true, {}, 3);
+    expect(game.revealTargets[host.id]).toBe(3);
+    for (const card of other.cards.slice(0, -1)) act(other, { type: "reveal", kind: card.kind, round: 1 });
+    for (const card of full.cards) act(full, { type: "reveal", kind: card.kind, round: 1 });
+    open();
+    vote(host, target);
+    close();
+    act(host, { type: "next-round", round: 1 });
+    expect(game.revealTargets).toEqual({ [host.id]: 3, [other.id]: 1, [full.id]: 0 });
+  });
+});
 
 describe("Общий журнал", () => {
   it("показывает раскрытия и итоги, сохраняя тайну голосования", () => {
@@ -230,7 +270,7 @@ describe("Режим отладки", () => {
   it("оставляет один голос для подсчёта, когда у финальной пары есть бот", () => {
     const human = setup(1, true, { debugMode: true, participants: 1, bots: 1 });
     const bot = [...human.room.players.values()].find((player) => player.isBot)!;
-    expect(bot.cards.filter((card) => card.revealed)).toHaveLength(1);
+    expect(bot.cards.filter((card) => card.revealed)).toHaveLength(cardKinds.length);
     human.open();
     expect(human.game.votes).toEqual({});
     human.vote(human.host, bot);
@@ -303,8 +343,9 @@ describe("Голосование", () => {
     expect(host.cards).toEqual([]);
     expect(host.alive).toBe(false);
     act(player, { type: "reveal", kind: "profession", round: game.round });
-    expect(playerView(room, host, 0).players[1].progress).toEqual({ revealed: 1, required: 1 });
-    expect(playerView(room, player, 0).players[1].progress).toBeUndefined();
+    expect(playerView(room, host, 0).players[1].progress).toEqual({ revealed: 1, required: 5 });
+    expect(playerView(room, player, 0).players[1].progress).toEqual({ revealed: 1, required: 5 });
+    expect(playerView(room, player, 0).players[2].progress).toBeUndefined();
     open();
     expect(game.candidates).not.toContain(host.id);
   });

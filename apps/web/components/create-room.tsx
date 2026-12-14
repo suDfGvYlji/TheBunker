@@ -20,6 +20,7 @@ export function CreateRoom() {
     event.preventDefault();
     if (submitting.current) return;
     const fields = new FormData(event.currentTarget);
+    const reveals = fields.get("revealsPerRound");
     const seats = fields.get("seats");
     const customScenarioText = fields.get("customScenario");
     const customScenario = typeof customScenarioText === "string" ? normalizeCustomScenario(customScenarioText) : "";
@@ -39,7 +40,7 @@ export function CreateRoom() {
       debugMode: fields.get("debugMode") === "on",
       maxPlayers: Number(fields.get("maxPlayers")),
       bunkerSeats: seats ? Number(seats) : undefined,
-      revealsPerRound: Number(fields.get("revealsPerRound")),
+      revealsPerRound: reveals ? Number(reveals) : undefined,
       customScenario,
       customBunker: customBunker.data,
     });
@@ -107,8 +108,11 @@ export function CreateRoom() {
           <p className="muted hint">Если оставить количество мест пустым, сервер рассчитает его при старте игры.</p>
           <label className="field">
             Карт для раскрытия за раунд
-            <input name="revealsPerRound" type="number" min={1} max={cardKinds.length} defaultValue={1} required />
+            <input name="revealsPerRound" type="number" min={1} max={cardKinds.length} placeholder="Автоматически" aria-describedby="reveals-hint" />
           </label>
+          <p className="muted hint" id="reveals-hint">
+            Оставьте поле пустым, чтобы игра каждый раунд делила закрытые карты на число оставшихся исключений и округляла вверх.
+          </p>
           <label className="field">
             Свой сценарий апокалипсиса
             <textarea

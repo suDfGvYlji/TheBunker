@@ -142,7 +142,7 @@ function RoomBody({ view, send, preview, disabled }: { view: PlayerView; send: S
             <h2>Настройки игры</h2>
             <dl className="room-settings">
               <div><dt>Мест в бункере</dt><dd>{view.settings.bunkerSeats ?? "Половина игроков"}</dd></div>
-              <div><dt>Карт за раунд</dt><dd>{view.settings.revealsPerRound}</dd></div>
+              <div><dt>Карт за раунд</dt><dd>{view.settings.revealsPerRound ?? "Автоматически"}</dd></div>
               {view.settings.debugMode && <div><dt>Режим отладки</dt><dd>Включён</dd></div>}
             </dl>
             {startButton ?? <p className="muted">Ведущий начнёт игру, когда все соберутся.</p>}
