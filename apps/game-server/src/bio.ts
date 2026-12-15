@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { childfreeRules } from "@bunker/shared";
 import { pick } from "./rules";
 
-const genders = ["Женщина", "Мужчина", "Небинарный персонаж"] as const;
+const genders = ["Женщина", "Мужчина"] as const;
 const years = new Intl.PluralRules("ru");
 
 export function dealBio(age: number): string {
