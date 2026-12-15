@@ -280,7 +280,7 @@ it("автоматизирует ботов и отдаёт их личный в
   expect(await host.emitWithAck("command", { type: "start" })).toMatchObject({ ok: true });
   const hostView = await started;
   const botView = hostView.players.find((player) => player.isBot)!;
-  expect(botView.cards.filter((card) => card.value)).toHaveLength(5);
+  expect(botView.cards.filter((card) => card.value)).toHaveLength(4);
   expect(await guest.emitWithAck("preview", { playerId: botView.id })).toMatchObject({ ok: false });
   expect(await host.emitWithAck("preview", { playerId: guestId })).toMatchObject({ ok: false });
 
@@ -292,8 +292,10 @@ it("автоматизирует ботов и отдаёт их личный в
   expect(botPerspective.self.cards.every((card) => !!card.value)).toBe(true);
   expect(botPerspective.players.find((player) => player.id === hostId)?.cards.every((card) => !card.value)).toBe(true);
   expect(botPerspective.players.find((player) => player.isBot && player.id !== botView.id)?.cards
-    .filter((card) => card.value)).toHaveLength(5);
+    .filter((card) => card.value)).toHaveLength(4);
+  expect(botPerspective.game?.revealProgress).toEqual({ revealed: 8, required: 16 });
   expect(botPerspective.players.filter((player) => player.progress).map((player) => player.id)).toEqual([botView.id]);
+  expect(botPerspective.players.find((player) => player.id === botView.id)?.progress).toEqual({ revealed: 4, required: 4 });
   expect(await host.emitWithAck("command", { type: "reveal", round: 1, kind: "health" })).toMatchObject({ ok: false });
 
   const asSelf = nextView(host, "reveal-round");

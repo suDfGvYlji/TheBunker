@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { cardKinds, commandSchema, createRoomSchema, customBunkerSchema, type ActionId, type Command, type Player, type Room } from "@bunker/shared";
+import { cardKinds, commandSchema, createRoomSchema, customBunkerSchema, maxRevealedPerPlayer, type ActionId, type Command, type Player, type Room } from "@bunker/shared";
 import { loadContent } from "./content";
 import { applyCommand, playerView } from "./game";
+import { revealedTotal } from "./rules";
 
 const content = loadContent();
 
@@ -37,10 +38,11 @@ function setup(seats = 2, hostPlays = true, { debugMode = false, participants = 
   return { room, game, players, host, act, open, vote, close, use };
 }
 
-describe("Цель раскрытий", () => {
-  it("пересчитывает цель отдельно для каждого игрока до последнего исключения", () => {
-    const { game, players, host, act, open, vote, close } = setup(4, true, { participants: 11 });
-    const other = players[1];
+describe("Лимит раскрытий", () => {
+  it("рассчитывает общий лимит за раунд и пересчитывает его после исключения", () => {
+    const { room, game, players, host, act, open, vote, close } = setup(4, true, { participants: 11 });
+    const hiddenTotal = () => [...room.players.values()].filter((player) => player.alive)
+      .reduce((total, player) => total + player.cards.filter((card) => !card.revealed).length, 0);
     function eliminate(index: number) {
       open();
       vote(host, players[index]);
@@ -48,32 +50,87 @@ describe("Цель раскрытий", () => {
       if (game.phase !== "finished") act(host, { type: "next-round", round: game.round });
     }
 
+    expect(game.revealTarget).toBe(Math.ceil((99 - 11) / 7));
+    expect(Object.values(game.revealLimits).every((limit) => limit === Math.ceil(game.revealTarget / 11))).toBe(true);
     act(host, { type: "reveal", kind: "profession", round: 1 });
     eliminate(10);
-    // 10 игроков, 4 места, у ведущего 8 закрытых карт, у соседа 9.
-    for (const [i, expected] of [2, 2, 1, 1, 1, 1].entries()) {
-      expect(game.revealTargets[host.id]).toBe(expected);
-      expect(game.revealTargets[other.id]).toBe(Math.ceil(9 / (6 - i)));
-      expect(game.revealTargets[players[10].id]).toBeUndefined();
-      for (const card of host.cards.filter((card) => !card.revealed).slice(0, expected)) {
-        act(host, { type: "reveal", kind: card.kind, round: game.round });
+    // 10 игроков, 4 места: по одной закрытой карте каждого игрока остаётся тайной.
+    for (const eliminated of [9, 8, 7, 6, 5, 4]) {
+      const livingPlayers = [...room.players.values()].filter((player) => player.alive);
+      const revealable = hiddenTotal() - livingPlayers.length;
+      const expectedTarget = Math.ceil(revealable / (livingPlayers.length - game.seats));
+      expect(game.revealTarget).toBe(expectedTarget);
+      expect(game.revealLimits).toEqual(Object.fromEntries(
+        livingPlayers.map((player) => [player.id, Math.ceil(expectedTarget / livingPlayers.length)]),
+      ));
+      expect(game.revealedThisRound).toEqual({});
+      let opened = 0;
+      for (const player of livingPlayers) {
+        let revealed = player.cards.filter((card) => card.revealed).length;
+        let personal = game.revealedThisRound[player.id] ?? 0;
+        const personalLimit = game.revealLimits[player.id] ?? 0;
+        for (const card of player.cards.filter((card) => !card.revealed)) {
+          if (opened >= game.revealTarget || revealed >= maxRevealedPerPlayer || personal >= personalLimit) break;
+          act(player, { type: "reveal", kind: card.kind, round: game.round });
+          opened++;
+          revealed++;
+          personal++;
+        }
+        if (opened >= game.revealTarget) break;
       }
-      expect(game.revealedThisRound[host.id]).toBe(expected);
-      eliminate(9 - i);
+      expect(opened).toBe(game.revealTarget);
+      expect(Object.values(game.revealedThisRound).reduce((sum, count) => sum + count, 0)).toBe(opened);
+      eliminate(eliminated);
     }
     expect(game.phase).toBe("finished");
+    expect(players.every((player) => player.cards.filter((card) => card.revealed).length === maxRevealedPerPlayer)).toBe(true);
   });
 
-  it("сохраняет ручную цель и ограничивает её оставшимися картами", () => {
-    const { game, players: [host, other, full, target], act, open, vote, close } = setup(2, true, {}, 3);
-    expect(game.revealTargets[host.id]).toBe(3);
-    for (const card of other.cards.slice(0, -1)) act(other, { type: "reveal", kind: card.kind, round: 1 });
-    for (const card of full.cards) act(full, { type: "reveal", kind: card.kind, round: 1 });
+  it("не позволяет раскрыть карты сверх общего лимита раунда", () => {
+    const { game, players: [host, other, third, target], act, open, vote, close } = setup(2, true, {}, 3);
+    expect(game.revealTarget).toBe(3);
+    expect(game.revealLimits).toEqual({ [host.id]: 1, [other.id]: 1, [third.id]: 1, [target.id]: 1 });
+    for (const player of [host, other, third]) act(player, { type: "reveal", kind: "profession", round: 1 });
+    expect(game.revealedThisRound).toEqual({ [host.id]: 1, [other.id]: 1, [third.id]: 1 });
+    expect(() => act(host, { type: "reveal", kind: "bio", round: 1 })).toThrow("Лимит раскрытий");
+    expect(() => act(target, { type: "reveal", kind: "profession", round: 1 })).toThrow("Лимит раскрытий");
+
+    for (const player of [host, other, third, target]) {
+      for (const card of player.cards) card.revealed = true;
+    }
+    host.cards[0].revealed = false;
+    host.cards[1].revealed = false;
+    other.cards[0].revealed = false;
+    third.cards[0].revealed = false;
     open();
     vote(host, target);
     close();
     act(host, { type: "next-round", round: 1 });
-    expect(game.revealTargets).toEqual({ [host.id]: 3, [other.id]: 1, [full.id]: 0 });
+    expect(game.revealTarget).toBe(1);
+  });
+
+  it("не позволяет раскрыть девятую характеристику персонажа", () => {
+    const { game, host, act } = setup(1, true, { debugMode: true, participants: 1 });
+    expect(game.revealTarget).toBe(maxRevealedPerPlayer);
+    expect(revealedTotal(game)).toBe(0);
+    for (const card of host.cards.slice(0, maxRevealedPerPlayer)) {
+      act(host, { type: "reveal", kind: card.kind, round: game.round });
+    }
+    expect(host.cards.filter((card) => card.revealed)).toHaveLength(maxRevealedPerPlayer);
+    expect(() => act(host, { type: "reveal", kind: host.cards[maxRevealedPerPlayer].kind, round: game.round }))
+      .toThrow("максимальное число");
+  });
+
+  it("не позволяет принудительно раскрыть карту сверх лимита раунда", () => {
+    const { game, players: [host, other, third], act, use } = setup(2, true, {}, 1);
+    use(host, "force-reveal", { targetId: other.id });
+    expect(game.revealedThisRound).toEqual({ [other.id]: 1 });
+    expect(revealedTotal(game)).toBe(1);
+    other.action = content.actions.find((card) => card.id === "force-reveal");
+    expect(() => act(other, {
+      type: "action", actionId: "force-reveal", targetId: third.id, round: game.round, ballotId: game.ballotId,
+    })).toThrow("Лимит раскрытий");
+    expect(third.cards.every((card) => !card.revealed)).toBe(true);
   });
 });
 
@@ -242,7 +299,8 @@ describe("Режим отладки", () => {
     act(host, finish);
     expect(playerView(room, host, 0).phase).toBe("finished");
     expect(host.alive).toBe(true);
-    expect(host.cards.every((card) => card.revealed)).toBe(true);
+    expect(host.cards.filter((card) => card.revealed)).toHaveLength(maxRevealedPerPlayer);
+    expect(host.cards.some((card) => !card.revealed)).toBe(true);
     expect(game.eliminated).toEqual([]);
     act(host, { type: "start" });
     expect(room.game?.phase).toBe("reveal-round");
@@ -270,7 +328,7 @@ describe("Режим отладки", () => {
   it("оставляет один голос для подсчёта, когда у финальной пары есть бот", () => {
     const human = setup(1, true, { debugMode: true, participants: 1, bots: 1 });
     const bot = [...human.room.players.values()].find((player) => player.isBot)!;
-    expect(bot.cards.filter((card) => card.revealed)).toHaveLength(cardKinds.length);
+    expect(bot.cards.filter((card) => card.revealed)).toHaveLength(maxRevealedPerPlayer);
     human.open();
     expect(human.game.votes).toEqual({});
     human.vote(human.host, bot);
@@ -299,7 +357,8 @@ describe("Голосование", () => {
     vote(d, b);
     expect(game.phase).toBe("elimination");
     expect(game.eliminated).toEqual([b.id]);
-    expect(b.cards.every((card) => card.revealed)).toBe(true);
+    expect(b.cards.filter((card) => card.revealed)).toHaveLength(maxRevealedPerPlayer);
+    expect(b.cards.some((card) => !card.revealed)).toBe(true);
   });
 
   it("ограничивает переголосование кандидатами с равным результатом и отклоняет старые голоса", () => {
@@ -333,7 +392,10 @@ describe("Голосование", () => {
     const view = playerView(room, b, 0);
     expect(view.game?.eliminated).toEqual([b.id, d.id]);
     expect(view.players.filter((player) => player.alive).map((player) => player.id)).toEqual([a.id, c.id]);
-    expect(view.players.every((player) => player.cards.every((card) => card.value))).toBe(true);
+    for (const player of view.players) {
+      expect(player.cards.filter((card) => card.revealed)).toHaveLength(maxRevealedPerPlayer);
+      expect(player.cards.filter((card) => !card.revealed)).toHaveLength(1);
+    }
     act(a, { type: "start" });
     expect(room.game?.eliminated).toEqual([]);
   });
@@ -343,9 +405,10 @@ describe("Голосование", () => {
     expect(host.cards).toEqual([]);
     expect(host.alive).toBe(false);
     act(player, { type: "reveal", kind: "profession", round: game.round });
-    expect(playerView(room, host, 0).players[1].progress).toEqual({ revealed: 1, required: 5 });
-    expect(playerView(room, player, 0).players[1].progress).toEqual({ revealed: 1, required: 5 });
-    expect(playerView(room, player, 0).players[2].progress).toBeUndefined();
+    expect(playerView(room, host, 0).game?.revealProgress).toEqual({ revealed: 1, required: 16 });
+    expect(playerView(room, host, 0).players[1].progress).toEqual({ revealed: 1, required: 4 });
+    expect(playerView(room, player, 0).game?.revealProgress).toEqual({ revealed: 1, required: 16 });
+    expect(playerView(room, player, 0).players[1].progress).toEqual({ revealed: 1, required: 4 });
     open();
     expect(game.candidates).not.toContain(host.id);
   });
@@ -464,7 +527,7 @@ describe("Карты и приватность", () => {
     const { room, players: [a, b, c], use } = setup();
     use(a, "force-reveal", { targetId: b.id });
     expect(playerView(room, c, 0).players[1].cards.filter((card) => !!card.value)).toHaveLength(1);
-    expect(playerView(room, a, 0).players[1].progress?.revealed).toBe(1);
+    expect(playerView(room, a, 0).game?.revealProgress.revealed).toBe(1);
   });
 
   it("передаёт результат подглядывания только владельцу и не публикует цель", () => {

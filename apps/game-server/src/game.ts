@@ -5,18 +5,24 @@ import { dealBio } from "./bio";
 import { cardValue } from "./card-levels";
 import type { Content } from "./content";
 import { createPlayer, getNicknameKey, logEvent } from "./rooms";
-import { living, pick, recordReveal, requireRule, voting } from "./rules";
+import { canRevealMore, living, pick, recordReveal, requireRule, revealUpToLimit, revealedTotal, voting } from "./rules";
 
 export { RuleError } from "./rules";
 
-function revealTargets(players: Player[], seats: number, fixed?: number): GameState["revealTargets"] {
+function revealPlan(players: Player[], seats: number, fixed?: number) {
   // В одиночной отладочной партии нет исключений, но есть один раунд.
   const roundsLeft = Math.max(1, players.length - seats);
-  return Object.fromEntries(players.map((player) => {
+  // Одна закрытая характеристика каждого игрока остаётся тайной до конца партии.
+  const revealable = players.reduce((total, player) => {
     const hidden = player.cards.filter((card) => !card.revealed).length;
-    const target = fixed === undefined ? Math.ceil(hidden / roundsLeft) : Math.min(fixed, hidden);
-    return [player.id, target];
-  }));
+    return total + Math.max(0, hidden - 1);
+  }, 0);
+  const target = fixed === undefined ? Math.ceil(revealable / roundsLeft) : Math.min(fixed, revealable);
+  const limit = Math.ceil(target / Math.max(1, players.length));
+  return {
+    target,
+    limits: Object.fromEntries(players.map((player) => [player.id, limit])),
+  };
 }
 
 function start(room: Room, content: Content): void {
@@ -49,6 +55,7 @@ function start(room: Room, content: Content): void {
     player.action = pick(content.actions);
   }
 
+  const plan = revealPlan(players, seats, room.settings.revealsPerRound);
   room.game = {
     phase: "reveal-round",
     round: 1,
@@ -57,7 +64,8 @@ function start(room: Room, content: Content): void {
     catastrophe: room.customScenario ?? pick(content.catastrophes),
     bunker: { ...bunkerTemplate, ...room.customBunker },
     revealedThisRound: {},
-    revealTargets: revealTargets(players, seats, room.settings.revealsPerRound),
+    revealTarget: plan.target,
+    revealLimits: plan.limits,
     ballotId: room.game ? room.game.ballotId + 1 : 0,
     isRunoff: false,
     candidates: [],
@@ -90,9 +98,7 @@ function finishGame(room: Room, game: GameState, survivors: Player[]): void {
   game.phase = "finished";
   delete game.timerEndsAt;
   delete game.timerRemainingMs;
-  for (const player of survivors) {
-    for (const card of player.cards) card.revealed = true;
-  }
+  for (const player of survivors) revealUpToLimit(player);
 }
 
 function concludeBallot(room: Room, game: GameState, host?: Player): void {
@@ -112,8 +118,8 @@ function concludeBallot(room: Room, game: GameState, host?: Player): void {
   const eliminated = room.players.get(tied[0]);
   requireRule(eliminated, "Кандидат отсутствует.");
   eliminated.alive = false;
-  logEvent(room, "Итог", `${eliminated.nickname} выбывает. Все характеристики открыты.`);
-  for (const card of eliminated.cards) card.revealed = true;
+  logEvent(room, "Итог", `${eliminated.nickname} выбывает. Характеристики раскрыты.`);
+  revealUpToLimit(eliminated);
   game.eliminated.push(eliminated.id);
   game.immunity = [];
   game.candidates = [];
@@ -137,7 +143,9 @@ function nextRound(room: Room, game: GameState): void {
   logEvent(room, "Раунд", "Начался новый раунд раскрытия и обсуждения.");
   game.isRunoff = false;
   game.revealedThisRound = {};
-  game.revealTargets = revealTargets(living(room), game.seats, room.settings.revealsPerRound);
+  const plan = revealPlan(living(room), game.seats, room.settings.revealsPerRound);
+  game.revealTarget = plan.target;
+  game.revealLimits = plan.limits;
 }
 
 function castVote(room: Room, game: GameState, player: Player, targetId: string): void {
@@ -170,8 +178,9 @@ function advanceBots(room: Room): void {
   const survivors = living(room);
   if (game.phase === "reveal-round") {
     for (const bot of survivors.filter((player) => player.isBot)) {
-      const remaining = Math.max(0, game.revealTargets[bot.id] - (game.revealedThisRound[bot.id] ?? 0));
+      const remaining = Math.max(0, (game.revealLimits[bot.id] ?? 0) - (game.revealedThisRound[bot.id] ?? 0));
       for (const card of bot.cards.filter((card) => !card.revealed).slice(0, remaining)) {
+        if (revealedTotal(game) >= game.revealTarget) return;
         card.revealed = true;
         recordReveal(game, bot.id);
         logEvent(room, "Раскрытие", `${bot.nickname} · ${cardLabels[card.kind]}: ${card.value}`);
@@ -251,6 +260,10 @@ function performCommand(
       requireRule(game.phase === "reveal-round" && player.alive, "Сейчас нельзя открывать карты.");
       const card = player.cards.find((item) => item.kind === command.kind);
       requireRule(card && !card.revealed, "Карта уже раскрыта.");
+      requireRule(canRevealMore(player), "У персонажа уже раскрыто максимальное число характеристик.");
+      requireRule((game.revealedThisRound[player.id] ?? 0) < (game.revealLimits[player.id] ?? 0),
+        "Лимит раскрытий для игрока в этом раунде исчерпан.");
+      requireRule(revealedTotal(game) < game.revealTarget, "Лимит раскрытий за раунд исчерпан.");
       card.revealed = true;
       recordReveal(game, player.id);
       logEvent(room, "Раскрытие", `${player.nickname} · ${cardLabels[card.kind]}: ${card.value}`);
@@ -365,7 +378,7 @@ export function playerView(
       })),
       progress: (isHost || item.id === player.id) && game && item.alive ? {
         revealed: game.revealedThisRound[item.id] ?? 0,
-        required: game.revealTargets[item.id] ?? 0,
+        required: game.revealLimits[item.id] ?? 0,
       } : undefined,
     })),
     self: {
@@ -387,6 +400,7 @@ export function playerView(
       eligibleVoters: voting(game) ? eligibleVoters(room, game).length : 0,
       eliminated: [...game.eliminated],
       actions: game.actions.map((action) => ({ ...action })),
+      revealProgress: { revealed: revealedTotal(game), required: game.revealTarget },
       timer: game.timerRemainingMs !== undefined
         ? { paused: true, remainingMs: game.timerRemainingMs }
         : game.timerEndsAt === undefined ? undefined : { endsAt: game.timerEndsAt, serverNow: now },

@@ -22,6 +22,7 @@ export const cardKinds = [
   "profession", "bio", "health", "hobby", "phobia", "inventory", "largeInventory", "humanTrait", "fact",
 ] as const;
 export type CardKind = (typeof cardKinds)[number];
+export const maxRevealedPerPlayer = cardKinds.length - 1;
 export type Card = { kind: CardKind; value: string; revealed: boolean };
 
 // Минимальный стаж в месяцах, название уровня и диапазон для правил.
@@ -130,7 +131,8 @@ export type GameState = {
   catastrophe: string;
   bunker: Bunker;
   revealedThisRound: Record<string, number>;
-  revealTargets: Record<string, number>;
+  revealTarget: number;
+  revealLimits: Record<string, number>;
   ballotId: number;
   isRunoff: boolean;
   candidates: string[];
@@ -198,6 +200,7 @@ export type PlayerView = {
     eligibleVoters: number;
     eliminated: string[];
     actions: ActionLog[];
+    revealProgress: { revealed: number; required: number };
     timer?: { endsAt: number; serverNow: number } | { paused: true; remainingMs: number };
   };
 };

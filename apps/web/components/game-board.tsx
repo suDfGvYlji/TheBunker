@@ -21,6 +21,9 @@ export function GameBoard({ view, disabled, send, startButton }: { view: PlayerV
   const isHost = view.hostId === self.id && !view.preview;
   const voting = phase === "voting" || phase === "revote";
   const revealing = phase === "reveal-round";
+  const globalRevealLimitReached = game.revealProgress.revealed >= game.revealProgress.required;
+  const personalRevealLimitReached = Boolean(me?.progress && me.progress.revealed >= me.progress.required);
+  const revealLimitReached = globalRevealLimitReached || personalRevealLimitReached;
   const lastEliminated = game.eliminated.at(-1);
   const playerName = (id: string) => players.find((player) => player.id === id)?.nickname ?? "Игрок";
   const participants = players.filter((player) => player.participates);
@@ -57,6 +60,13 @@ export function GameBoard({ view, disabled, send, startButton }: { view: PlayerV
                     ? "Выберите в своей карточке, что о себе рассказать. Обсудите, кто пригодится в бункере."
                     : "Игроки раскрывают характеристики и обсуждают, кто пригодится в бункере."}
               </p>
+              {revealLimitReached && (
+                <p className="hint muted">
+                  {personalRevealLimitReached
+                    ? "Ваш лимит раскрытий в этом раунде исчерпан."
+                    : "Лимит раскрытий за раунд исчерпан."}
+                </p>
+              )}
               {isHost && (game.solo ? (
                 <button className="button primary" type="button" disabled={disabled} onClick={() => send({ type: "finish-solo", ballotId: game.ballotId })}>Завершить отладочную партию</button>
               ) : (
@@ -75,7 +85,7 @@ export function GameBoard({ view, disabled, send, startButton }: { view: PlayerV
           )}
           {phase === "finished" && (
             <>
-              <p className="muted">Места распределены. Карточки участников открыты.</p>
+              <p className="muted">Места распределены. У каждого персонажа раскрыто 8 из 9 характеристик.</p>
               {startButton}
             </>
           )}
@@ -88,12 +98,14 @@ export function GameBoard({ view, disabled, send, startButton }: { view: PlayerV
             <section className="panel character-section ny-game-card" aria-labelledby="self-title">
               <div className="section-heading">
                 <h2 id="self-title">Ваш персонаж</h2>
-                {me.progress && <span className="count">Раскрыто {me.progress.revealed} / {me.progress.required}</span>}
+                {me.progress && (
+                  <span className="count">Раскрыто за раунд {me.progress.revealed} / {me.progress.required}</span>
+                )}
               </div>
               <CardList
                 cards={self.cards}
                 owner
-                disabled={disabled}
+                disabled={disabled || revealLimitReached}
                 reveal={revealing && me.alive ? (kind) => send({ type: "reveal", kind, round: game.round }) : undefined}
               />
               {me.alive && self.action && (revealing || voting) && (
@@ -408,13 +420,7 @@ function PlayerCard({ player }: { player: PublicPlayer }) {
           ? <span className="muted hint">Бот</span>
           : <span className={player.connected ? "presence online" : "presence"} aria-label={player.connected ? "В сети" : "Не в сети"} role="img" />}
       </div>
-      {(!player.alive || player.progress) && (
-        <p className="muted hint">
-          {player.alive && player.progress
-            ? `Раскрыто ${player.progress.revealed} / ${player.progress.required}`
-            : "Выбыл"}
-        </p>
-      )}
+      {!player.alive && <p className="muted hint">Выбыл</p>}
       <CardList cards={player.cards} />
     </article>
   );
@@ -457,10 +463,12 @@ function ActionPanel({ view, game, disabled, send }: { view: PlayerView; game: G
   const validKind = kind && kinds.includes(kind);
   const waitingForVote = action.id === "cancel-vote" && view.phase === "reveal-round";
   const immunityUnavailable = action.id === "immunity" && view.phase === "revote";
+  const forceRevealUnavailable = action.id === "force-reveal"
+    && game.revealProgress.revealed >= game.revealProgress.required;
 
   function play(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!action || (targeting && !target) || (exchange && !validKind) || waitingForVote || immunityUnavailable) return;
+    if (!action || (targeting && !target) || (exchange && !validKind) || waitingForVote || immunityUnavailable || forceRevealUnavailable) return;
     send({
       type: "action",
       actionId: action.id,
@@ -510,7 +518,8 @@ function ActionPanel({ view, game, disabled, send }: { view: PlayerView; game: G
       )}
       {waitingForVote && <p className="hint muted">Карту можно использовать во время голосования.</p>}
       {immunityUnavailable && <p className="hint muted">Карту нельзя применить во время переголосования.</p>}
-      <button className="button secondary small" type="submit" disabled={disabled || Boolean(targeting && !target) || Boolean(exchange && !validKind) || waitingForVote || immunityUnavailable}>
+      {forceRevealUnavailable && <p className="hint muted">Лимит раскрытий за раунд исчерпан.</p>}
+      <button className="button secondary small" type="submit" disabled={disabled || Boolean(targeting && !target) || Boolean(exchange && !validKind) || waitingForVote || immunityUnavailable || forceRevealUnavailable}>
         Применить карту
       </button>
     </form>
