@@ -146,7 +146,7 @@ export const rulesTraits: { kind: CardKind; purpose: string; example: string }[]
   {
     kind: "bio",
     purpose: `Пол и возраст от 18 до 82 лет. По правилам игры метка «Чайлдфри» означает, что у персонажа не будет потомства. До возрастного порога шанс получить её при раздаче — ${childfreeRules.chancePercent}%.`,
-    example: `Женщины получают метку автоматически с ${childfreeRules.automaticAge.female} лет, мужчины и небинарные персонажи — с ${childfreeRules.automaticAge.default} лет. Возрастные пороги условны и действуют только в игре.`,
+    example: `Женщины получают метку автоматически с ${childfreeRules.automaticAge.female} лет, мужчины — с ${childfreeRules.automaticAge.default} лет. Возрастные пороги условны и действуют только в игре.`,
   },
   {
     kind: "health",
