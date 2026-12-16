@@ -46,7 +46,7 @@ export const experienceLevels = {
 
 export const actionIds = [
   "exchange", "immunity", "cancel-vote", "double-vote", "force-reveal", "peek",
-  "cure", "redraw", "copy", "shuffle", "disarm", "protect", "revive",
+  "cure", "redraw", "copy", "shuffle", "disarm", "protect",
 ] as const;
 export const actionCardSchema = z.strictObject({
   id: z.enum(actionIds),
@@ -59,6 +59,7 @@ export type ActionId = ActionCard["id"];
 export const bunkerSchema = z.strictObject({
   title: z.string().min(1),
   area: z.number().positive(),
+  duration: z.string().trim().min(1).max(80),
   supplies: z.string().min(1),
   feature: z.string().min(1),
 });
@@ -74,6 +75,7 @@ const optionalBunkerText = (max: number, multiline = false) => z.string()
 export const customBunkerSchema = z.strictObject({
   title: optionalBunkerText(120),
   area: z.number().positive().optional(),
+  duration: optionalBunkerText(80),
   supplies: optionalBunkerText(400, true),
   feature: optionalBunkerText(400, true),
 }).transform((value): CustomBunker => Object.fromEntries(

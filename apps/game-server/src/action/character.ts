@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { cardValue } from "../card-levels";
-import { living, pick, requireRule, revealedTotal, revealPlan } from "../rules";
+import { living, pick, requireRule } from "../rules";
 import { targetOf } from "./target";
 import type { ActionContext, ActionEffect } from "./types";
 
@@ -50,17 +50,4 @@ export const disarm: ActionEffect = (context) => {
   const target = targetOf(context);
   requireRule(target.action, "У этого игрока уже нет карты действия.");
   delete target.action;
-};
-
-export const revive: ActionEffect = ({ actor, game, input, room }) => {
-  requireRule(game.phase === "reveal-round" && !game.candidates.length,
-    "Возрождение доступно только до первого голосования раунда.");
-  const target = input.targetId && room.players.get(input.targetId);
-  requireRule(target && target !== actor && !target.alive && game.eliminated.includes(target.id),
-    "Выберите другого выбывшего игрока.");
-  target.alive = true;
-  game.eliminated = game.eliminated.filter((id) => id !== target.id);
-  const plan = revealPlan(living(room), game.seats, room.settings.revealsPerRound, revealedTotal(game));
-  game.revealTarget = plan.target;
-  game.revealLimits = plan.limits;
 };

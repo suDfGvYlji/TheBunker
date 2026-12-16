@@ -244,8 +244,9 @@ describe("Общий таймер", () => {
 
 describe("Свой бункер", () => {
   it("нормализует пустые и многострочные поля и проверяет ограничения", () => {
-    expect(customBunkerSchema.parse({ title: "  ", supplies: " Вода\r\nЕда ", feature: "", area: 75 }))
+    expect(customBunkerSchema.parse({ title: "  ", duration: "  ", supplies: " Вода\r\nЕда ", feature: "", area: 75 }))
       .toEqual({ supplies: "Вода\nЕда", area: 75 });
+    expect(() => customBunkerSchema.parse({ duration: "а".repeat(81) })).toThrow();
     expect(() => customBunkerSchema.parse({ area: 0 })).toThrow();
     expect(() => customBunkerSchema.parse({ title: "а".repeat(121) })).toThrow();
     expect(() => customBunkerSchema.parse({ feature: "а".repeat(401) })).toThrow();
@@ -267,8 +268,21 @@ describe("Свой бункер", () => {
     expect(content.bunkers).toContainEqual(expect.objectContaining({
       title: room.game?.bunker.title,
       supplies: room.game?.bunker.supplies,
+      duration: room.game?.bunker.duration,
     }));
     expect(playerView(room, host, 0)).not.toHaveProperty("customBunker");
+  });
+
+  it("показывает заданный ведущим срок всем и берёт срок из шаблона после очистки", () => {
+    const { room, host, players, act } = setup();
+    for (const duration of [" 2 года и 3 месяца ", " "]) {
+      room.game!.phase = "finished";
+      act(host, commandSchema.parse({ type: "set-custom-bunker", customBunker: { duration } }));
+      act(host, { type: "start" });
+      const expected = duration.trim() || content.bunkers.find((b) => b.title === room.game?.bunker.title)?.duration;
+      expect(expected).toBeTruthy();
+      for (const player of players) expect(playerView(room, player, 0).game?.bunker.duration).toBe(expected);
+    }
   });
 
   it("очищает ручную настройку и возвращает случайный шаблон", () => {
@@ -356,7 +370,7 @@ describe("Голосование", () => {
     vote(d, b);
     expect(game.phase).toBe("elimination");
     expect(game.eliminated).toEqual([b.id]);
-    expect(b.cards.every((card) => !card.revealed)).toBe(true);
+    expect(b.cards.every((card) => card.revealed)).toBe(true);
   });
 
   it("ограничивает переголосование кандидатами с равным результатом и отклоняет старые голоса", () => {
@@ -620,50 +634,25 @@ describe("Дополнительные одноразовые способнос
   });
 });
 
-describe("Возрождение", () => {
-  it("сохраняет тайну карт, возвращает право раскрытия и голоса и допускает повторное исключение", () => {
-    const { room, game, players: [a, b, c], act, open, vote, close, use } = setup();
-    act(b, { type: "reveal", kind: "profession", round: 1 });
-    const cards = structuredClone(b.cards);
-    open();
-    vote(a, b);
-    close();
-    const publicCards = () => playerView(room, a, 0).players.find((p) => p.id === b.id)!.cards;
-    expect(publicCards().filter((card) => card.value)).toEqual(cards.filter((card) => card.revealed));
-    act(a, { type: "next-round", round: 1 });
-    act(a, { type: "reveal", kind: "bio", round: 2 });
-    use(a, "revive", { targetId: b.id });
-    expect(a.action).toBeUndefined();
-    expect(b.alive).toBe(true);
-    expect(b.cards).toEqual(cards);
-    expect(publicCards().filter((card) => card.value)).toHaveLength(1);
-    expect(game.eliminated).toEqual([]);
-    expect(game.actions.at(-1)).toMatchObject({ actionId: "revive", targetId: b.id });
-    expect(game.revealTarget).toBe(16);
-    expect(game.revealedThisRound).toEqual({ [a.id]: 1 });
-    act(b, { type: "reveal", kind: "bio", round: 2 });
-    open();
-    vote(b, c);
-    vote(a, b);
-    vote(c, b);
-    close();
-    expect(game.eliminated).toEqual([b.id]);
-  });
-
-  it("не расходует карту при попытке вернуть себя, живого игрока или изменить состав голосования", () => {
-    const { game, players: [a, b, c], act, open, vote, close, use } = setup();
-    open();
-    vote(a, b);
-    close();
-    act(a, { type: "next-round", round: game.round });
-    expect(() => use(a, "revive", { targetId: a.id })).toThrow("выбывшего");
-    expect(() => use(a, "revive", { targetId: c.id })).toThrow("выбывшего");
-    expect(() => use(b, "revive", { targetId: b.id })).toThrow("недоступна");
-    open();
-    expect(() => use(a, "revive", { targetId: b.id })).toThrow("до первого голосования");
-    use(c, "cancel-vote");
-    expect(() => use(a, "revive", { targetId: b.id })).toThrow("до первого голосования");
-    expect(a.action?.id).toBe("revive");
-    expect(b.alive).toBe(false);
-  });
+it("сразу показывает всем карты выбывшего и сохраняет тайну карт живых игроков", () => {
+  const { room, game, host, players, act, open, vote, close } = setup(2, false);
+  const [, voter, target] = players;
+  act(target, { type: "reveal", kind: "bio", round: 1 });
+  open();
+  vote(voter, target);
+  close();
+  expect(game.phase).toBe("elimination");
+  for (const phase of ["elimination", "reveal-round"]) {
+    if (phase === "reveal-round") act(host, { type: "next-round", round: 1 });
+    for (const viewer of players) {
+      const view = playerView(room, viewer, 0);
+      expect(view.phase).toBe(phase);
+      const cards = view.players.find((player) => player.id === target.id)!.cards;
+      expect(cards).toHaveLength(cardKinds.length);
+      expect(cards.every((card) => card.revealed && card.value)).toBe(true);
+      for (const player of view.players.filter((p) => p.alive && p.id !== viewer.id)) {
+        expect(player.cards.every((card) => !card.revealed && card.value === undefined)).toBe(true);
+      }
+    }
+  }
 });

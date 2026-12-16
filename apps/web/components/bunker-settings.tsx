@@ -7,6 +7,7 @@ export function bunkerDraft(bunker: CustomBunker = {}) {
   return {
     title: bunker.title ?? "",
     area: bunker.area?.toString() ?? "",
+    duration: bunker.duration ?? "",
     supplies: bunker.supplies ?? "",
     feature: bunker.feature ?? "",
   };
@@ -50,6 +51,11 @@ export function BunkerFields({ value, onChange, disabled }: {
           </label>
         </div>
         <label className="field">
+          Срок пребывания в бункере
+          <input maxLength={80} placeholder="Например, 1 год и 6 месяцев" disabled={disabled}
+            value={value.duration} onChange={(e) => onChange({ ...value, duration: e.target.value })} />
+        </label>
+        <label className="field">
           Запасы
           <textarea rows={2} maxLength={400} placeholder="Крупы и сушёные овощи на четыре месяца" disabled={disabled}
             value={value.supplies} onChange={(e) => onChange({ ...value, supplies: e.target.value })} />
@@ -73,7 +79,7 @@ export function BunkerEditor({ bunker, disabled, send }: {
 }) {
   const [draft, setDraft] = useState(() => bunkerDraft(bunker));
   const parsed = parseBunker(draft);
-  const changed = !parsed.success || (["title", "area", "supplies", "feature"] as const)
+  const changed = !parsed.success || (["title", "area", "duration", "supplies", "feature"] as const)
     .some((key) => parsed.data[key] !== bunker[key]);
 
   function save(event: FormEvent<HTMLFormElement>) {

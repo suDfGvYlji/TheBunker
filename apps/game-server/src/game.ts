@@ -40,8 +40,7 @@ function start(room: Room, content: Content): void {
     }));
     // Количество названий у эффекта не влияет на его вероятность.
     const healthy = player.cards.some((card) => card.kind === "health" && card.value === "Идеально здоров");
-    const actionId = pick(actionIds.filter((id) =>
-      !(healthy && id === "cure") && !(id === "revive" && players.length - seats < 2)));
+    const actionId = pick(healthy ? actionIds.filter((id) => id !== "cure") : actionIds);
     player.action = pick(content.actions.filter((card) => card.id === actionId));
   }
 
@@ -110,7 +109,8 @@ function concludeBallot(room: Room, game: GameState, host?: Player): void {
   const eliminated = room.players.get(tied[0]);
   requireRule(eliminated, "Кандидат отсутствует.");
   eliminated.alive = false;
-  logEvent(room, "Итог", `${eliminated.nickname} выбывает.`);
+  for (const card of eliminated.cards) card.revealed = true;
+  logEvent(room, "Итог", `${eliminated.nickname} выбывает. Все характеристики открыты.`);
   game.eliminated.push(eliminated.id);
   game.immunity = [];
   game.candidates = [];

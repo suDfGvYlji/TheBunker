@@ -38,6 +38,7 @@ export function GameBoard({ view, disabled, send, startButton }: { view: PlayerV
             <h3>{game.bunker.title}</h3>
             <dl className="room-settings">
               <div><dt>Площадь</dt><dd>{game.bunker.area} м²</dd></div>
+              <div><dt>Срок пребывания</dt><dd>{game.bunker.duration}</dd></div>
               <div><dt>Запасы</dt><dd>{game.bunker.supplies}</dd></div>
               <div><dt>Особенность</dt><dd>{game.bunker.feature}</dd></div>
             </dl>
@@ -440,15 +441,14 @@ function ActionPanel({ view, game, disabled, send }: { view: PlayerView; game: G
   const shuffle = action.id === "shuffle";
   const disarm = action.id === "disarm";
   const protect = action.id === "protect";
-  const revive = action.id === "revive";
-  const targeting = revive || exchange || copy || disarm || protect || action.id === "force-reveal" || action.id === "peek";
+  const targeting = exchange || copy || disarm || protect || action.id === "force-reveal" || action.id === "peek";
   const selectsKind = exchange || copy || redraw || shuffle;
   const ownHiddenKinds = view.self.cards.filter((card) => !card.revealed).map((card) => card.kind);
   const selectableOwnKinds = ownHiddenKinds.filter((hiddenKind) => hiddenKind !== "bio");
-  const targets = view.players.filter((player) => {
-    if (player.id === view.self.id || !player.participates) return false;
-    if (revive) return game.eliminated.includes(player.id);
-    if (!player.alive) return false;
+  const livingOthers = view.players.filter((player) => (
+    player.id !== view.self.id && player.participates && player.alive
+  ));
+  const targets = livingOthers.filter((player) => {
     if (disarm || protect) return true;
     if (exchange || copy) {
       const sourceKinds = copy ? selectableOwnKinds : ownHiddenKinds;
@@ -474,8 +474,7 @@ function ActionPanel({ view, game, disabled, send }: { view: PlayerView; game: G
     && game.revealProgress.revealed >= game.revealProgress.required;
   const alreadyHealthy = action.id === "cure"
     && view.self.cards.find((card) => card.kind === "health")?.value === "Идеально здоров";
-  const reviveUnavailable = revive && (view.phase !== "reveal-round" || game.candidates.length > 0);
-  const unavailable = reviveUnavailable || waitingForVote || immunityUnavailable || forceRevealUnavailable || alreadyHealthy;
+  const unavailable = waitingForVote || immunityUnavailable || forceRevealUnavailable || alreadyHealthy;
 
   function play(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -527,7 +526,6 @@ function ActionPanel({ view, game, disabled, send }: { view: PlayerView; game: G
           </select>
         </label>
       )}
-      {reviveUnavailable && <p className="hint muted">Дождитесь следующего раунда раскрытия.</p>}
       {waitingForVote && <p className="hint muted">Карту можно использовать во время голосования.</p>}
       {immunityUnavailable && <p className="hint muted">Карту нельзя применить во время переголосования.</p>}
       {forceRevealUnavailable && <p className="hint muted">Лимит раскрытий за раунд исчерпан.</p>}
