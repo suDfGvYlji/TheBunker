@@ -19,7 +19,7 @@ export const cardLabels = {
 } as const;
 
 export const cardKinds = [
-  "profession", "bio", "health", "hobby", "phobia", "inventory", "largeInventory", "humanTrait", "fact",
+  "profession", "bio", "humanTrait", "health", "hobby", "phobia", "inventory", "largeInventory", "fact",
 ] as const;
 export type CardKind = (typeof cardKinds)[number];
 export const maxRevealedPerPlayer = cardKinds.length - 1;
