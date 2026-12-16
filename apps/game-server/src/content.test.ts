@@ -2,6 +2,7 @@ import { cpSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { actionIds } from "@bunker/shared";
 import { expect, it } from "vitest";
 import { loadContent } from "./content";
 
@@ -20,4 +21,10 @@ it("загружает старый набор инвентаря и добав�
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+it("в базовой колоде у каждой способности ровно одна карта с уникальным названием", () => {
+  const { actions } = loadContent();
+  expect(actions.map((card) => card.id).sort()).toEqual([...actionIds].sort());
+  expect(new Set(actions.map((card) => card.title.trim().toLowerCase())).size).toBe(actions.length);
 });

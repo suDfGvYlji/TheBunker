@@ -39,7 +39,7 @@ export function loadContent(directory = bundledDirectory): Content {
     },
     catastrophes: read("catastrophes", entries.min(10)),
     bunkers: read("bunkers", z.array(bunkerSchema).min(10)),
-    actions: read("actions", z.array(actionCardSchema).min(30)
+    actions: read("actions", z.array(actionCardSchema)
       .refine((cards) => actionIds.every((id) => cards.some((card) => card.id === id)))),
   };
 }
