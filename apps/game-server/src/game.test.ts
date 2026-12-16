@@ -542,3 +542,82 @@ describe("Карты и приватность", () => {
     expect(other.game?.actions[0].actionId).toBe("peek");
   });
 });
+
+describe("Дополнительные одноразовые способности", () => {
+  it.each([true, false])("лечит без изменения видимости здоровья (%s)", (revealed) => {
+    const { host, use, game, act } = setup();
+    const card = host.cards.find((item) => item.kind === "health")!;
+    card.value = "Астма · Средняя";
+    card.revealed = revealed;
+    use(host, "cure");
+    expect(card).toEqual({ kind: "health", value: "Идеально здоров", revealed });
+    expect(revealedTotal(game)).toBe(0);
+    expect(() => act(host, { type: "action", actionId: "cure", round: 1, ballotId: game.ballotId }))
+      .toThrow("недоступна");
+  });
+
+  it("заменяет одну закрытую карту и сохраняет уровень новой профессии", () => {
+    const { host, use } = setup();
+    const before = structuredClone(host.cards);
+    use(host, "redraw", { kind: "profession" });
+    expect(host.cards[0].value.split(" · ")[0]).not.toBe(before[0].value.split(" · ")[0]);
+    expect(host.cards[0].value).toContain(" · ");
+    expect(host.cards.slice(1)).toEqual(before.slice(1));
+    expect(host.action).toBeUndefined();
+  });
+
+  it("копирует значение, сохраняя оригинал и тайну обеих карт", () => {
+    const { room, players: [a, b, c], use } = setup();
+    b.cards[0].value = "Секретная профессия";
+    use(a, "copy", { targetId: b.id, kind: "profession" });
+    expect(a.cards[0].value).toBe("Секретная профессия");
+    expect(b.cards[0].value).toBe(a.cards[0].value);
+    expect(JSON.stringify(playerView(room, c, 0))).not.toContain("Секретная профессия");
+    expect(room.game?.actions.at(-1)?.targetId).toBe(b.id);
+  });
+
+  it("перемешивает только закрытые карты живых игроков без возврата своей", () => {
+    const { players, use } = setup(2, true, { participants: 5 });
+    players.forEach((p, index) => { p.cards[0].value = String(index); });
+    players[3].cards[0].revealed = true;
+    players[4].alive = false;
+    use(players[0], "shuffle", { kind: "profession" });
+    const values = players.map((p) => p.cards[0].value);
+    expect(values.slice(0, 3).sort()).toEqual(["0", "1", "2"]);
+    values.slice(0, 3).forEach((value, i) => expect(value).not.toBe(String(i)));
+    expect(values.slice(3)).toEqual(["3", "4"]);
+  });
+
+  it.each(["shuffle", "copy", "redraw"] as const)("сохраняет %s при недопустимом выборе", (id) => {
+    const { game, players: [a, b], use } = setup();
+    a.cards[0].revealed = true;
+    for (const kind of ["bio", "profession"] as const) {
+      expect(() => use(a, id, { kind, targetId: b.id })).toThrow("характеристик");
+      expect(a.action?.id).toBe(id);
+      expect(game.actions).toHaveLength(0);
+    }
+  });
+
+  it("блокирует только неиспользованное действие другого игрока", () => {
+    const { players: [a, b, c], use, game } = setup();
+    use(a, "disarm", { targetId: b.id });
+    expect(a.action).toBeUndefined();
+    expect(b.action).toBeUndefined();
+    expect(() => use(c, "disarm", { targetId: b.id })).toThrow("нет карты");
+    expect(c.action?.id).toBe("disarm");
+    expect(game.actions).toHaveLength(1);
+  });
+
+  it("защищает союзника до исключения и сохраняет остальные голоса", () => {
+    const { game, players: [a, b, c], open, vote, close, use } = setup();
+    open();
+    vote(a, b);
+    vote(b, c);
+    use(c, "protect", { targetId: b.id });
+    expect(game.votes).toEqual({ [b.id]: c.id });
+    expect(game.candidates).not.toContain(b.id);
+    expect(game.candidates).toContain(c.id);
+    close();
+    expect(game.immunity).toEqual([]);
+  });
+});

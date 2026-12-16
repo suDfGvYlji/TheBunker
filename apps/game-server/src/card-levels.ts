@@ -58,9 +58,9 @@ const ungradedHealth = new Set([
   "Первая отрицательная группа крови",
 ]);
 
-export function cardValue(kind: Exclude<CardKind, "bio">, value: string, age: number): string {
+export function cardValue(kind: Exclude<CardKind, "bio">, value: string, age: number, allowHealthy = true): string {
   if (kind === "health") {
-    if (randomInt(100) < healthyChancePercent) return "Идеально здоров";
+    if (allowHealthy && randomInt(100) < healthyChancePercent) return "Идеально здоров";
     if (ungradedHealth.has(value)) return value;
     const condition = value.replace(/^Лёгкая (.)/u, (_, initial: string) => initial.toUpperCase())
       .replace(/ в лёгкой форме$/, "");

@@ -44,7 +44,10 @@ export const experienceLevels = {
   ],
 } as const;
 
-export const actionIds = ["exchange", "immunity", "cancel-vote", "double-vote", "force-reveal", "peek"] as const;
+export const actionIds = [
+  "exchange", "immunity", "cancel-vote", "double-vote", "force-reveal", "peek",
+  "cure", "redraw", "copy", "shuffle", "disarm", "protect",
+] as const;
 export const actionCardSchema = z.strictObject({
   id: z.enum(actionIds),
   title: z.string().min(1),
@@ -117,6 +120,7 @@ export type Player = {
   socketId?: string;
   disconnectedAt?: number;
   participates: boolean;
+  age?: number;
   cards: Card[];
   action?: ActionCard;
   peeked?: Peek;

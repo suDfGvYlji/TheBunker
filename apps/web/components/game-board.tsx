@@ -451,31 +451,56 @@ function ActionPanel({ view, game, disabled, send }: { view: PlayerView; game: G
   const action = view.self.action;
   if (!action) return null;
   const exchange = action.id === "exchange";
-  const targeting = exchange || action.id === "force-reveal" || action.id === "peek";
-  const availableKinds = view.self.cards.filter((card) => !card.revealed).map((card) => card.kind);
-  const targets = view.players.filter((player) => (
-    player.id !== view.self.id && player.participates && player.alive && player.cards.some(
-      (card) => !card.revealed && (!exchange || availableKinds.includes(card.kind)),
-    )
+  const copy = action.id === "copy";
+  const redraw = action.id === "redraw";
+  const shuffle = action.id === "shuffle";
+  const disarm = action.id === "disarm";
+  const protect = action.id === "protect";
+  const targeting = exchange || copy || disarm || protect || action.id === "force-reveal" || action.id === "peek";
+  const selectsKind = exchange || copy || redraw || shuffle;
+  const ownHiddenKinds = view.self.cards.filter((card) => !card.revealed).map((card) => card.kind);
+  const selectableOwnKinds = ownHiddenKinds.filter((hiddenKind) => hiddenKind !== "bio");
+  const livingOthers = view.players.filter((player) => (
+    player.id !== view.self.id && player.participates && player.alive
   ));
+  const targets = livingOthers.filter((player) => {
+    if (disarm || protect) return true;
+    if (exchange || copy) {
+      const sourceKinds = copy ? selectableOwnKinds : ownHiddenKinds;
+      return player.cards.some((card) => !card.revealed && sourceKinds.includes(card.kind));
+    }
+    return player.cards.some((card) => !card.revealed);
+  });
   const target = targets.find((player) => player.id === targetId);
-  const kinds = availableKinds.filter((availableKind) => target?.cards.some((card) => card.kind === availableKind && !card.revealed));
+  const kinds = exchange || copy
+    ? (copy ? selectableOwnKinds : ownHiddenKinds).filter(
+      (availableKind) => target?.cards.some((card) => card.kind === availableKind && !card.revealed),
+    )
+    : shuffle
+      ? selectableOwnKinds.filter((availableKind) => view.players.filter(
+        (player) => player.participates && player.alive
+          && player.cards.some((card) => card.kind === availableKind && !card.revealed),
+      ).length > 1)
+      : redraw ? selectableOwnKinds : [];
   const validKind = kind && kinds.includes(kind);
   const waitingForVote = action.id === "cancel-vote" && view.phase === "reveal-round";
-  const immunityUnavailable = action.id === "immunity" && view.phase === "revote";
+  const immunityUnavailable = (action.id === "immunity" || protect) && view.phase === "revote";
   const forceRevealUnavailable = action.id === "force-reveal"
     && game.revealProgress.revealed >= game.revealProgress.required;
+  const alreadyHealthy = action.id === "cure"
+    && view.self.cards.find((card) => card.kind === "health")?.value === "Идеально здоров";
+  const unavailable = waitingForVote || immunityUnavailable || forceRevealUnavailable || alreadyHealthy;
 
   function play(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!action || (targeting && !target) || (exchange && !validKind) || waitingForVote || immunityUnavailable || forceRevealUnavailable) return;
+    if (!action || (targeting && !target) || (selectsKind && !validKind) || unavailable) return;
     send({
       type: "action",
       actionId: action.id,
       round: game.round,
       ballotId: game.ballotId,
       ...(targeting && target ? { targetId: target.id } : {}),
-      ...(exchange && validKind ? { kind } : {}),
+      ...(selectsKind && validKind ? { kind } : {}),
     });
   }
 
@@ -486,7 +511,7 @@ function ActionPanel({ view, game, disabled, send }: { view: PlayerView; game: G
         <h3>{action.title}</h3>
         <p className="muted">{action.description}</p>
       </div>
-      {targeting && targets.length === 0 && <p className="hint muted">Нет подходящих игроков со скрытыми картами.</p>}
+      {targeting && targets.length === 0 && <p className="hint muted">Нет подходящих игроков для этого действия.</p>}
       {targeting && targets.length > 0 && (
         <label className="field">
           Выберите игрока
@@ -503,7 +528,7 @@ function ActionPanel({ view, game, disabled, send }: { view: PlayerView; game: G
           </select>
         </label>
       )}
-      {exchange && target && (
+      {selectsKind && (!targeting || target) && (
         <label className="field">
           Выберите характеристику
           <select
@@ -519,7 +544,9 @@ function ActionPanel({ view, game, disabled, send }: { view: PlayerView; game: G
       {waitingForVote && <p className="hint muted">Карту можно использовать во время голосования.</p>}
       {immunityUnavailable && <p className="hint muted">Карту нельзя применить во время переголосования.</p>}
       {forceRevealUnavailable && <p className="hint muted">Лимит раскрытий за раунд исчерпан.</p>}
-      <button className="button secondary small" type="submit" disabled={disabled || Boolean(targeting && !target) || Boolean(exchange && !validKind) || waitingForVote || immunityUnavailable || forceRevealUnavailable}>
+      {alreadyHealthy && <p className="hint muted">Персонаж уже идеально здоров.</p>}
+      {selectsKind && (!targeting || target) && kinds.length === 0 && <p className="hint muted">Нет подходящих скрытых характеристик.</p>}
+      <button className="button secondary small" type="submit" disabled={disabled || Boolean(targeting && !target) || Boolean(selectsKind && !validKind) || unavailable}>
         Применить карту
       </button>
     </form>

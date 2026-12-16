@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { cardLabels, cardKinds, minimumPlayers, type Command, type GameState, type Player, type PlayerView, type Room } from "@bunker/shared";
+import { actionIds, cardLabels, cardKinds, minimumPlayers, type Command, type GameState, type Player, type PlayerView, type Room } from "@bunker/shared";
 import { useAction } from "./actions";
 import { dealBio } from "./bio";
 import { cardValue } from "./card-levels";
@@ -41,10 +41,12 @@ function start(room: Room, content: Content): void {
   for (const player of room.players.values()) {
     player.alive = selected.has(player);
     player.cards = [];
+    delete player.age;
     delete player.action;
     delete player.peeked;
     if (!player.alive) continue;
     const age = randomInt(18, 83);
+    player.age = age;
     player.cards = cardKinds.map((kind) => ({
       kind,
       value: kind === "bio"
@@ -52,7 +54,10 @@ function start(room: Room, content: Content): void {
         : cardValue(kind, pick(content.characteristics[kind]), age),
       revealed: false,
     }));
-    player.action = pick(content.actions);
+    // Количество названий у эффекта не влияет на его вероятность.
+    const healthy = player.cards.some((card) => card.kind === "health" && card.value === "Идеально здоров");
+    const actionId = pick(healthy ? actionIds.filter((id) => id !== "cure") : actionIds);
+    player.action = pick(content.actions.filter((card) => card.id === actionId));
   }
 
   const plan = revealPlan(players, seats, room.settings.revealsPerRound);
@@ -339,7 +344,7 @@ function performCommand(
       logEvent(room, "Таймер", "Ведущий остановил таймер.");
       return;
     case "action":
-      useAction({ room, game, actor: player, input: command });
+      useAction({ room, game, actor: player, input: command, content });
   }
 }
 
