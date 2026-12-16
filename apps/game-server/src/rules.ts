@@ -31,12 +31,18 @@ export function canRevealMore(player: Player): boolean {
   return player.cards.filter((card) => card.revealed).length < maxRevealedPerPlayer;
 }
 
-export function revealUpToLimit(player: Player): void {
-  let revealed = player.cards.filter((card) => card.revealed).length;
-  for (const card of player.cards) {
-    if (revealed >= maxRevealedPerPlayer) break;
-    if (card.revealed) continue;
-    card.revealed = true;
-    revealed++;
-  }
+export function revealPlan(players: Player[], seats: number, fixed?: number, opened = 0) {
+  // В одиночной отладочной партии нет исключений, но есть один раунд.
+  const roundsLeft = Math.max(1, players.length - seats);
+  // Одна закрытая характеристика каждого игрока остаётся тайной до конца партии.
+  const revealable = players.reduce((total, player) => {
+    const hidden = player.cards.filter((card) => !card.revealed).length;
+    return total + Math.max(0, hidden - 1);
+  }, opened);
+  const target = Math.max(opened, fixed === undefined ? Math.ceil(revealable / roundsLeft) : Math.min(fixed, revealable));
+  const limit = Math.ceil(target / Math.max(1, players.length));
+  return {
+    target,
+    limits: Object.fromEntries(players.map((player) => [player.id, limit])),
+  };
 }

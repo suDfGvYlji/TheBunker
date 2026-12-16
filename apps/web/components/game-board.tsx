@@ -85,7 +85,7 @@ export function GameBoard({ view, disabled, send, startButton }: { view: PlayerV
           )}
           {phase === "finished" && (
             <>
-              <p className="muted">Места распределены. У каждого персонажа раскрыто 8 из 9 характеристик.</p>
+              <p className="muted">Места распределены. Все характеристики участников открыты.</p>
               {startButton}
             </>
           )}
@@ -393,36 +393,20 @@ function Results({ view, game }: { view: PlayerView; game: Game }) {
     .filter((player): player is PublicPlayer => Boolean(player));
   return (
     <>
-      <section className="stack" aria-labelledby="survivors">
+      <section className="panel stack" aria-labelledby="survivors">
         <h2 id="survivors">Попали в бункер</h2>
-        <div className="character-grid">
-          {survivors.map((player) => <PlayerCard key={player.id} player={player} />)}
-        </div>
+        <p>{survivors.map((player) => player.nickname).join(", ")}</p>
+        {eliminated.length > 0 && (
+          <>
+            <h3>Выбыли по порядку</h3>
+            <ol>
+              {eliminated.map((player) => <li key={player.id}>{player.nickname}</li>)}
+            </ol>
+          </>
+        )}
       </section>
-      {eliminated.length > 0 && (
-        <section className="stack" aria-labelledby="eliminated">
-          <h2 id="eliminated">Выбыли по порядку</h2>
-          <ol className="character-grid result-order">
-            {eliminated.map((player) => <li key={player.id}><PlayerCard player={player} /></li>)}
-          </ol>
-        </section>
-      )}
+      <PlayerTable view={view} players={[...survivors, ...eliminated]} seats={game.seats} />
     </>
-  );
-}
-
-function PlayerCard({ player }: { player: PublicPlayer }) {
-  return (
-    <article className="panel player-card">
-      <div className="section-heading">
-        <h3>{player.nickname}</h3>
-        {player.isBot
-          ? <span className="muted hint">Бот</span>
-          : <span className={player.connected ? "presence online" : "presence"} aria-label={player.connected ? "В сети" : "Не в сети"} role="img" />}
-      </div>
-      {!player.alive && <p className="muted hint">Выбыл</p>}
-      <CardList cards={player.cards} />
-    </article>
   );
 }
 
@@ -456,14 +440,15 @@ function ActionPanel({ view, game, disabled, send }: { view: PlayerView; game: G
   const shuffle = action.id === "shuffle";
   const disarm = action.id === "disarm";
   const protect = action.id === "protect";
-  const targeting = exchange || copy || disarm || protect || action.id === "force-reveal" || action.id === "peek";
+  const revive = action.id === "revive";
+  const targeting = revive || exchange || copy || disarm || protect || action.id === "force-reveal" || action.id === "peek";
   const selectsKind = exchange || copy || redraw || shuffle;
   const ownHiddenKinds = view.self.cards.filter((card) => !card.revealed).map((card) => card.kind);
   const selectableOwnKinds = ownHiddenKinds.filter((hiddenKind) => hiddenKind !== "bio");
-  const livingOthers = view.players.filter((player) => (
-    player.id !== view.self.id && player.participates && player.alive
-  ));
-  const targets = livingOthers.filter((player) => {
+  const targets = view.players.filter((player) => {
+    if (player.id === view.self.id || !player.participates) return false;
+    if (revive) return game.eliminated.includes(player.id);
+    if (!player.alive) return false;
     if (disarm || protect) return true;
     if (exchange || copy) {
       const sourceKinds = copy ? selectableOwnKinds : ownHiddenKinds;
@@ -489,7 +474,8 @@ function ActionPanel({ view, game, disabled, send }: { view: PlayerView; game: G
     && game.revealProgress.revealed >= game.revealProgress.required;
   const alreadyHealthy = action.id === "cure"
     && view.self.cards.find((card) => card.kind === "health")?.value === "Идеально здоров";
-  const unavailable = waitingForVote || immunityUnavailable || forceRevealUnavailable || alreadyHealthy;
+  const reviveUnavailable = revive && (view.phase !== "reveal-round" || game.candidates.length > 0);
+  const unavailable = reviveUnavailable || waitingForVote || immunityUnavailable || forceRevealUnavailable || alreadyHealthy;
 
   function play(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -541,6 +527,7 @@ function ActionPanel({ view, game, disabled, send }: { view: PlayerView; game: G
           </select>
         </label>
       )}
+      {reviveUnavailable && <p className="hint muted">Дождитесь следующего раунда раскрытия.</p>}
       {waitingForVote && <p className="hint muted">Карту можно использовать во время голосования.</p>}
       {immunityUnavailable && <p className="hint muted">Карту нельзя применить во время переголосования.</p>}
       {forceRevealUnavailable && <p className="hint muted">Лимит раскрытий за раунд исчерпан.</p>}

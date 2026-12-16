@@ -1,7 +1,7 @@
 import type { ActionId } from "@bunker/shared";
 import { logEvent } from "./rooms";
 import { requireRule, voting } from "./rules";
-import { copy, cure, disarm, redraw, shuffle } from "./action/character";
+import { copy, cure, disarm, redraw, revive, shuffle } from "./action/character";
 import { cancelVote } from "./action/cancel-vote";
 import { doubleVote } from "./action/double-vote";
 import { exchange } from "./action/exchange";
@@ -23,6 +23,7 @@ const effects = {
   shuffle,
   disarm,
   protect: immunity,
+  revive,
 } satisfies Record<ActionId, ActionEffect>;
 
 export function useAction(context: ActionContext): void {
@@ -33,7 +34,7 @@ export function useAction(context: ActionContext): void {
   requireRule(game.round === input.round && game.ballotId === input.ballotId, "Раунд или голосование уже изменились.");
 
   effects[card.id](context);
-  const publicTarget = ["exchange", "force-reveal", "protect", "disarm", "copy"].includes(card.id) ? input.targetId : undefined;
+  const publicTarget = ["exchange", "force-reveal", "protect", "disarm", "copy", "revive"].includes(card.id) ? input.targetId : undefined;
   const target = publicTarget ? room.players.get(publicTarget) : undefined;
   logEvent(room, "Карта", `${actor.nickname} · ${card.title}${target ? " → " + target.nickname : ""}`);
   if (card.id === "cancel-vote") logEvent(room, "Отмена", "Голоса сброшены. Обсуждение возобновлено.");

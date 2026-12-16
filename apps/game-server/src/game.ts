@@ -5,25 +5,9 @@ import { dealBio } from "./bio";
 import { cardValue } from "./card-levels";
 import type { Content } from "./content";
 import { createPlayer, getNicknameKey, logEvent } from "./rooms";
-import { canRevealMore, living, pick, recordReveal, requireRule, revealUpToLimit, revealedTotal, voting } from "./rules";
+import { canRevealMore, living, pick, recordReveal, requireRule, revealPlan, revealedTotal, voting } from "./rules";
 
 export { RuleError } from "./rules";
-
-function revealPlan(players: Player[], seats: number, fixed?: number) {
-  // В одиночной отладочной партии нет исключений, но есть один раунд.
-  const roundsLeft = Math.max(1, players.length - seats);
-  // Одна закрытая характеристика каждого игрока остаётся тайной до конца партии.
-  const revealable = players.reduce((total, player) => {
-    const hidden = player.cards.filter((card) => !card.revealed).length;
-    return total + Math.max(0, hidden - 1);
-  }, 0);
-  const target = fixed === undefined ? Math.ceil(revealable / roundsLeft) : Math.min(fixed, revealable);
-  const limit = Math.ceil(target / Math.max(1, players.length));
-  return {
-    target,
-    limits: Object.fromEntries(players.map((player) => [player.id, limit])),
-  };
-}
 
 function start(room: Room, content: Content): void {
   requireRule(!room.game || room.game.phase === "finished", "Игра уже идёт.");
@@ -56,7 +40,8 @@ function start(room: Room, content: Content): void {
     }));
     // Количество названий у эффекта не влияет на его вероятность.
     const healthy = player.cards.some((card) => card.kind === "health" && card.value === "Идеально здоров");
-    const actionId = pick(healthy ? actionIds.filter((id) => id !== "cure") : actionIds);
+    const actionId = pick(actionIds.filter((id) =>
+      !(healthy && id === "cure") && !(id === "revive" && players.length - seats < 2)));
     player.action = pick(content.actions.filter((card) => card.id === actionId));
   }
 
@@ -103,7 +88,9 @@ function finishGame(room: Room, game: GameState, survivors: Player[]): void {
   game.phase = "finished";
   delete game.timerEndsAt;
   delete game.timerRemainingMs;
-  for (const player of survivors) revealUpToLimit(player);
+  for (const player of room.players.values()) {
+    for (const card of player.cards) card.revealed = true;
+  }
 }
 
 function concludeBallot(room: Room, game: GameState, host?: Player): void {
@@ -123,8 +110,7 @@ function concludeBallot(room: Room, game: GameState, host?: Player): void {
   const eliminated = room.players.get(tied[0]);
   requireRule(eliminated, "Кандидат отсутствует.");
   eliminated.alive = false;
-  logEvent(room, "Итог", `${eliminated.nickname} выбывает. Характеристики раскрыты.`);
-  revealUpToLimit(eliminated);
+  logEvent(room, "Итог", `${eliminated.nickname} выбывает.`);
   game.eliminated.push(eliminated.id);
   game.immunity = [];
   game.candidates = [];
@@ -186,6 +172,7 @@ function advanceBots(room: Room): void {
       const remaining = Math.max(0, (game.revealLimits[bot.id] ?? 0) - (game.revealedThisRound[bot.id] ?? 0));
       for (const card of bot.cards.filter((card) => !card.revealed).slice(0, remaining)) {
         if (revealedTotal(game) >= game.revealTarget) return;
+        if (!canRevealMore(bot)) break;
         card.revealed = true;
         recordReveal(game, bot.id);
         logEvent(room, "Раскрытие", `${bot.nickname} · ${cardLabels[card.kind]}: ${card.value}`);

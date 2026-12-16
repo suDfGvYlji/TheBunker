@@ -46,7 +46,7 @@ export const experienceLevels = {
 
 export const actionIds = [
   "exchange", "immunity", "cancel-vote", "double-vote", "force-reveal", "peek",
-  "cure", "redraw", "copy", "shuffle", "disarm", "protect",
+  "cure", "redraw", "copy", "shuffle", "disarm", "protect", "revive",
 ] as const;
 export const actionCardSchema = z.strictObject({
   id: z.enum(actionIds),

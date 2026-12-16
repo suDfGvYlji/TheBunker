@@ -83,7 +83,7 @@ describe("Лимит раскрытий", () => {
       eliminate(eliminated);
     }
     expect(game.phase).toBe("finished");
-    expect(players.every((player) => player.cards.filter((card) => card.revealed).length === maxRevealedPerPlayer)).toBe(true);
+    expect(players.every((player) => player.cards.every((card) => card.revealed))).toBe(true);
   });
 
   it("не позволяет раскрыть карты сверх общего лимита раунда", () => {
@@ -299,8 +299,7 @@ describe("Режим отладки", () => {
     act(host, finish);
     expect(playerView(room, host, 0).phase).toBe("finished");
     expect(host.alive).toBe(true);
-    expect(host.cards.filter((card) => card.revealed)).toHaveLength(maxRevealedPerPlayer);
-    expect(host.cards.some((card) => !card.revealed)).toBe(true);
+    expect(host.cards.every((card) => card.revealed)).toBe(true);
     expect(game.eliminated).toEqual([]);
     act(host, { type: "start" });
     expect(room.game?.phase).toBe("reveal-round");
@@ -357,8 +356,7 @@ describe("Голосование", () => {
     vote(d, b);
     expect(game.phase).toBe("elimination");
     expect(game.eliminated).toEqual([b.id]);
-    expect(b.cards.filter((card) => card.revealed)).toHaveLength(maxRevealedPerPlayer);
-    expect(b.cards.some((card) => !card.revealed)).toBe(true);
+    expect(b.cards.every((card) => !card.revealed)).toBe(true);
   });
 
   it("ограничивает переголосование кандидатами с равным результатом и отклоняет старые голоса", () => {
@@ -393,8 +391,8 @@ describe("Голосование", () => {
     expect(view.game?.eliminated).toEqual([b.id, d.id]);
     expect(view.players.filter((player) => player.alive).map((player) => player.id)).toEqual([a.id, c.id]);
     for (const player of view.players) {
-      expect(player.cards.filter((card) => card.revealed)).toHaveLength(maxRevealedPerPlayer);
-      expect(player.cards.filter((card) => !card.revealed)).toHaveLength(1);
+      expect(player.cards).toHaveLength(cardKinds.length);
+      expect(player.cards.every((card) => card.revealed && card.value)).toBe(true);
     }
     act(a, { type: "start" });
     expect(room.game?.eliminated).toEqual([]);
@@ -619,5 +617,53 @@ describe("Дополнительные одноразовые способнос
     expect(game.candidates).toContain(c.id);
     close();
     expect(game.immunity).toEqual([]);
+  });
+});
+
+describe("Возрождение", () => {
+  it("сохраняет тайну карт, возвращает право раскрытия и голоса и допускает повторное исключение", () => {
+    const { room, game, players: [a, b, c], act, open, vote, close, use } = setup();
+    act(b, { type: "reveal", kind: "profession", round: 1 });
+    const cards = structuredClone(b.cards);
+    open();
+    vote(a, b);
+    close();
+    const publicCards = () => playerView(room, a, 0).players.find((p) => p.id === b.id)!.cards;
+    expect(publicCards().filter((card) => card.value)).toEqual(cards.filter((card) => card.revealed));
+    act(a, { type: "next-round", round: 1 });
+    act(a, { type: "reveal", kind: "bio", round: 2 });
+    use(a, "revive", { targetId: b.id });
+    expect(a.action).toBeUndefined();
+    expect(b.alive).toBe(true);
+    expect(b.cards).toEqual(cards);
+    expect(publicCards().filter((card) => card.value)).toHaveLength(1);
+    expect(game.eliminated).toEqual([]);
+    expect(game.actions.at(-1)).toMatchObject({ actionId: "revive", targetId: b.id });
+    expect(game.revealTarget).toBe(16);
+    expect(game.revealedThisRound).toEqual({ [a.id]: 1 });
+    act(b, { type: "reveal", kind: "bio", round: 2 });
+    open();
+    vote(b, c);
+    vote(a, b);
+    vote(c, b);
+    close();
+    expect(game.eliminated).toEqual([b.id]);
+  });
+
+  it("не расходует карту при попытке вернуть себя, живого игрока или изменить состав голосования", () => {
+    const { game, players: [a, b, c], act, open, vote, close, use } = setup();
+    open();
+    vote(a, b);
+    close();
+    act(a, { type: "next-round", round: game.round });
+    expect(() => use(a, "revive", { targetId: a.id })).toThrow("выбывшего");
+    expect(() => use(a, "revive", { targetId: c.id })).toThrow("выбывшего");
+    expect(() => use(b, "revive", { targetId: b.id })).toThrow("недоступна");
+    open();
+    expect(() => use(a, "revive", { targetId: b.id })).toThrow("до первого голосования");
+    use(c, "cancel-vote");
+    expect(() => use(a, "revive", { targetId: b.id })).toThrow("до первого голосования");
+    expect(a.action?.id).toBe("revive");
+    expect(b.alive).toBe(false);
   });
 });
